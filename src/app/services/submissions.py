@@ -33,6 +33,7 @@ PROJECT_STATES = {
     "rejected": "Rejected",
     "approved": "Approved (activating…)",
     "published": "Active",
+    "completed": "Completed",
     "withdrawn": "Withdrawn",
 }
 REVIEW_ACTIONS = ("changes_requested", "rejected", "approved")
@@ -424,19 +425,24 @@ def withdraw_project(
                f"/submissions/{sid}")  # fmt: skip
         affected = conn.execute(
             "SELECT volunteer_id, state, lead_said FROM placements WHERE project_id = ? "
-            "AND state IN ('eligible', 'team')",
+            "AND state IN ('eligible', 'onboarding', 'team', 'suspended')",
             (sid,),
         ).fetchall()
         conn.execute(
             "UPDATE placements SET state = 'removed', version = version + 1, updated_at = ? "
-            "WHERE project_id = ? AND state IN ('eligible', 'team')",
+            "WHERE project_id = ? AND state IN ('eligible', 'onboarding', 'team', 'suspended')",
             (stamp, sid),
+        )
+        conn.execute(  # nobody is onboarding for a project that is gone
+            "UPDATE onboarding_runs SET state = 'cancelled' WHERE project_id = ? "
+            "AND state != 'cancelled'",
+            (sid,),
         )
         for row in affected:
             teams.record(conn, sid, row["volunteer_id"], "project_withdrawn",
                          actor_id=reviewer_id, note=reason)  # fmt: skip
             # Candidates who were never invited were never told, so they are not told now.
-            if row["state"] == "team" or row["lead_said"] == "yes":
+            if row["state"] != "eligible" or row["lead_said"] == "yes":
                 notify(conn, row["volunteer_id"], "placement",
                        f"“{sub['title']}” was withdrawn, so your place on it has ended.",
                        "/opportunities")  # fmt: skip
@@ -444,12 +450,13 @@ def withdraw_project(
 
 
 def set_project_lead(db: Database, actor_id: str, org_id: str, sid: str, lead_id: str) -> None:
-    """An org admin hands a project to a new lead: an active volunteer or admin of the org.
+    """A team coordinator (or org admin) hands a project to a new lead: an active volunteer,
+    or a team coordinator or admin of the organisation.
 
     The new lead is told what is waiting for them and joins the team automatically (when the
     project is next projected, which the enqueue below triggers). The former lead keeps the
     team place they already had, and is told they no longer lead the project."""
-    require_access(db, actor_id, org_id, role="org_admin")
+    require_access(db, actor_id, org_id, role="team_coordinator")
     with db.tx() as conn:
         sub = conn.execute(
             "SELECT lead_id, title FROM submission_current WHERE id = ? AND org_id = ? "
@@ -459,8 +466,11 @@ def set_project_lead(db: Database, actor_id: str, org_id: str, sid: str, lead_id
         if sub is None:
             raise NotFound("project")
         access = org_access(conn, lead_id, org_id)
-        if not (access.org_admin or (access.volunteer and load_actor(conn, lead_id).active)):
-            raise Invalid("The lead must be an active volunteer or an admin of this organisation.")
+        if not (access.team_coordinator or (access.volunteer and load_actor(conn, lead_id).active)):
+            raise Invalid(
+                "The lead must be an active volunteer, a team coordinator or an admin of this "
+                "organisation."
+            )
         if sub["lead_id"] == lead_id:
             return
         conn.execute(

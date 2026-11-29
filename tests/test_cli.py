@@ -14,10 +14,17 @@ def test_inspect_bundled_store(capsys):
     assert "Cerys (u_" in out and "@" not in out
 
 
+def test_schema_command_lists_the_constraints_and_indexes(capsys):
+    assert cli.main(["schema", "--store", str(BUNDLED_GRAPH)]) == 0
+    out = capsys.readouterr().out
+    assert "volunteer_id" in out and "NODE_PROPERTY_UNIQUENESS" in out
+    assert "project_status" in out and "ONLINE" in out
+
+
 def test_matches_command(capsys):
     assert cli.main(["matches", "--org", "datakind-uk", "--store", str(BUNDLED_GRAPH)]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert [line.split("|")[1].strip() for line in lines[2:]] == ["Dev", "Asha", "Cerys", "Kofi"]
+    assert [line.split("|")[1].strip() for line in lines[2:]] == ["Dev", "Asha", "Cerys"]
 
 
 def test_demo_seed_is_refused_in_production(tmp_path):
@@ -33,6 +40,27 @@ def test_production_refuses_a_database_with_demo_accounts(tmp_path):
 
     reset_demo(Settings(data_dir=tmp_path, _env_file=None))  # a test-env demo database
     production = Settings(data_dir=tmp_path, app_env="production", _env_file=None)
+    with pytest.raises(RuntimeError, match="demo accounts"), TestClient(create_app(production)):
+        pass
+
+
+def test_production_refuses_a_demo_account_at_any_domain(tmp_path):
+    """Not every demo address is at the demo domain; each one in the fixture is refused."""
+    from fastapi.testclient import TestClient
+
+    from app.catalogue import load_demo
+    from app.sqlstore import Database
+    from app.web.main import create_app
+
+    elsewhere = [p["email"] for p in load_demo()["people"] if "cyberscallywags" not in p["email"]]
+    assert elsewhere, "the fixture no longer has a demo account outside the demo domain"
+    reset_demo(Settings(data_dir=tmp_path, _env_file=None))
+    production = Settings(data_dir=tmp_path, app_env="production", _env_file=None)
+    with Database(production.sqlite_path).tx() as conn:
+        # every other account gets an address the guard has no reason to refuse
+        conn.execute(
+            "UPDATE users SET email = id || '@example.org' WHERE email != ?", elsewhere[:1]
+        )
     with pytest.raises(RuntimeError, match="demo accounts"), TestClient(create_app(production)):
         pass
 
@@ -139,3 +167,33 @@ def test_reset_and_json_inspect(seeded, capsys):
 def test_graph_errors_become_a_message_and_exit_code(tmp_path, capsys):
     assert cli.main(["inspect", "--store", str(tmp_path / "missing.rl")]) == 1
     assert "Relate:" in capsys.readouterr().err
+
+
+def test_a_failed_bundle_build_leaves_the_old_bundle_in_place(tmp_path, monkeypatch):
+    out = tmp_path / "demo.rl"
+    out.write_bytes(b"the previous bundle")
+    monkeypatch.setattr(cli, "get_settings", lambda: Settings(data_dir=tmp_path, _env_file=None))
+
+    def fails(_out):
+        raise SystemExit("bundle aborted: 1 projections still pending")
+
+    monkeypatch.setattr(cli, "build_bundle", fails)
+    with pytest.raises(SystemExit):
+        cli.main(["bundle", "--out", str(out)])
+    assert out.read_bytes() == b"the previous bundle"
+    monkeypatch.undo()
+    monkeypatch.setattr(cli, "get_settings", lambda: Settings(data_dir=tmp_path, _env_file=None))
+    assert cli.main(["bundle", "--out", str(out)]) == 0
+    assert out.stat().st_size > 1000 and not (tmp_path / "demo.rl.new").exists()
+
+
+def test_matches_command_finds_an_organisation_created_at_runtime(tmp_path, monkeypatch, capsys):
+    settings = Settings(data_dir=tmp_path, _env_file=None)
+    rt = reset_demo(settings)
+    with rt.db.tx() as conn:  # as if it had been created in the console: a random ID
+        conn.execute("UPDATE organisations SET key = 'renamed-later' WHERE key = 'datakind-uk'")
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    assert cli.main(["matches", "--org", "renamed-later"]) == 0
+    assert "Food Bank Demand Dashboard" in capsys.readouterr().out
+    assert cli.main(["matches", "--org", "no-such-organisation"]) == 0
+    assert capsys.readouterr().out.strip() == "(no rows)"
