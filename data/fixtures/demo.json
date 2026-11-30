@@ -1,5 +1,5 @@
 {
-  "_comment": "Disposable, fictional demo data. The organisations are illustrative: no endorsement or live partnership is implied, and names are configurable with ORG_NAMES. Every person and project is invented. Demo accounts are seeded only by `python -m app.cli reset --demo`, which refuses to run with APP_ENV=production. Statuses: every person is an active, vetted volunteer unless `status` says otherwise; Nia is still in screening. `levels` is how far a person says they can go with a skill, 1 (needs support) to 4 (could lead a project). `history` is finished work: completed projects with who was on the team, in which role, and how the lead side rated them on the same scale. Asha lets DataKind UK see a summary of what she did elsewhere; nobody else shares. `learning` lists skills a person wants to get better at.",
+  "_comment": "Disposable, fictional demo data. The organisations are illustrative: no endorsement or live partnership is implied, and names are configurable with ORG_NAMES. Every person and project is invented. Demo accounts are seeded only by `python -m app.cli reset --demo`, which refuses to run with APP_ENV=production. Statuses: every person is an active, vetted volunteer unless `status` says otherwise (the status they start with; `vetting` then moves some of them on). `levels` is how far a person says they can go with a skill, 1 (needs support) to 4 (could lead a project). `history` is finished work: completed projects with who was on the team, in which role, and how the lead side rated them on the same scale. `learning` lists skills a person wants to get better at. The sections after `teams` are played through the application's own services once the projects are active, so every state is one the application itself produced: `placements` (how far each candidate got with a project), a submission's `revised` and `withdrawn`, `departures` (leaving an organisation) and `vetting` (a moderator's decisions). See app.runtime.seed_demo.",
   "organisations": [
     {
       "key": "datakind-uk",
@@ -266,6 +266,500 @@
       "causes": {
         "homelessness": "prefer"
       }
+    },
+    {
+      "key": "tomos",
+      "display_name": "Tomos",
+      "email": "tomos@cyberscallywags.uk",
+      "volunteers_with": [],
+      "skills": {},
+      "causes": {},
+      "org_roles": {
+        "cyber-scallywags": [
+          "reviewer"
+        ]
+      }
+    },
+    {
+      "key": "priya",
+      "display_name": "Priya",
+      "email": "priya@cyberscallywags.uk",
+      "volunteers_with": [],
+      "skills": {},
+      "causes": {},
+      "org_roles": {
+        "cyber-scallywags": [
+          "team_coordinator"
+        ]
+      }
+    },
+    {
+      "key": "huw",
+      "display_name": "Huw",
+      "email": "huw@cyberscallywags.uk",
+      "volunteers_with": [],
+      "skills": {},
+      "causes": {},
+      "org_roles": {
+        "interlinkrct": [
+          "reviewer"
+        ]
+      }
+    },
+    {
+      "key": "sian",
+      "display_name": "Sian",
+      "email": "sian@cyberscallywags.uk",
+      "volunteers_with": [],
+      "skills": {},
+      "causes": {},
+      "org_roles": {
+        "interlinkrct": [
+          "team_coordinator"
+        ]
+      }
+    },
+    {
+      "key": "owen",
+      "display_name": "Owen",
+      "email": "owen@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "python": "offers",
+        "data-visualisation": "offers",
+        "web-development": "has"
+      },
+      "causes": {
+        "education": "prefer"
+      },
+      "levels": {
+        "python": 4,
+        "data-visualisation": 3,
+        "web-development": 2
+      },
+      "learning": [
+        "security-awareness"
+      ]
+    },
+    {
+      "key": "leila",
+      "display_name": "Leila",
+      "email": "leila@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "data-visualisation": "offers",
+        "python": "offers",
+        "welsh-translation": "offers"
+      },
+      "causes": {
+        "digital-inclusion": "prefer",
+        "education": "prefer"
+      },
+      "levels": {
+        "data-visualisation": 3,
+        "python": 2,
+        "welsh-translation": 3
+      }
+    },
+    {
+      "key": "hana",
+      "display_name": "Hana",
+      "email": "hana@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "data-visualisation": "offers",
+        "python": "has"
+      },
+      "causes": {
+        "food-security": "prefer"
+      },
+      "levels": {
+        "data-visualisation": 2,
+        "python": 1
+      },
+      "learning": [
+        "python"
+      ]
+    },
+    {
+      "key": "marek",
+      "display_name": "Marek",
+      "email": "marek@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "python": "offers",
+        "web-development": "offers"
+      },
+      "causes": {
+        "education": "exclude",
+        "digital-inclusion": "prefer"
+      },
+      "levels": {
+        "python": 3,
+        "web-development": 3
+      }
+    },
+    {
+      "key": "idris",
+      "display_name": "Idris",
+      "email": "idris@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk",
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "web-development": "offers",
+        "python": "offers",
+        "security-awareness": "offers"
+      },
+      "causes": {
+        "digital-inclusion": "prefer"
+      },
+      "levels": {
+        "web-development": 3,
+        "python": 3,
+        "security-awareness": 2
+      },
+      "shares_history_with": [
+        "datakind-uk"
+      ]
+    },
+    {
+      "key": "yusuf",
+      "display_name": "Yusuf",
+      "email": "yusuf@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "python": "offers",
+        "data-visualisation": "offers"
+      },
+      "causes": {},
+      "levels": {
+        "python": 2,
+        "data-visualisation": 2
+      }
+    },
+    {
+      "key": "carys",
+      "display_name": "Carys",
+      "email": "carys@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "data-visualisation": "offers"
+      },
+      "causes": {
+        "education": "prefer"
+      },
+      "status": "screening"
+    },
+    {
+      "key": "ben",
+      "display_name": "Ben",
+      "email": "ben@cyberscallywags.uk",
+      "volunteers_with": [
+        "datakind-uk"
+      ],
+      "skills": {
+        "python": "offers"
+      },
+      "causes": {},
+      "status": "screening"
+    },
+    {
+      "key": "tegan",
+      "display_name": "Tegan",
+      "email": "tegan@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "python": "has"
+      },
+      "causes": {
+        "digital-inclusion": "prefer"
+      },
+      "status": "draft"
+    },
+    {
+      "key": "efa",
+      "display_name": "Efa",
+      "email": "efa@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "security-awareness": "offers",
+        "web-development": "offers"
+      },
+      "causes": {
+        "digital-inclusion": "prefer"
+      },
+      "levels": {
+        "security-awareness": 4,
+        "web-development": 2
+      }
+    },
+    {
+      "key": "jamal",
+      "display_name": "Jamal",
+      "email": "jamal@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "python": "offers",
+        "security-awareness": "offers"
+      },
+      "causes": {
+        "education": "prefer"
+      },
+      "levels": {
+        "python": 3,
+        "security-awareness": 2
+      },
+      "learning": [
+        "web-development"
+      ]
+    },
+    {
+      "key": "lowri",
+      "display_name": "Lowri",
+      "email": "lowri@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "web-development": "offers",
+        "welsh-translation": "offers",
+        "security-awareness": "has"
+      },
+      "causes": {},
+      "levels": {
+        "web-development": 3,
+        "welsh-translation": 4,
+        "security-awareness": 1
+      }
+    },
+    {
+      "key": "rhys",
+      "display_name": "Rhys",
+      "email": "rhys@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "security-awareness": "offers",
+        "python": "offers"
+      },
+      "causes": {},
+      "levels": {
+        "security-awareness": 3,
+        "python": 2
+      }
+    },
+    {
+      "key": "anwen",
+      "display_name": "Anwen",
+      "email": "anwen@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "web-development": "offers",
+        "security-awareness": "offers"
+      },
+      "causes": {
+        "digital-inclusion": "prefer"
+      },
+      "levels": {
+        "web-development": 2,
+        "security-awareness": 2
+      }
+    },
+    {
+      "key": "dylan",
+      "display_name": "Dylan",
+      "email": "dylan@cyberscallywags.uk",
+      "volunteers_with": [
+        "cyber-scallywags"
+      ],
+      "skills": {
+        "security-awareness": "offers"
+      },
+      "causes": {
+        "homelessness": "exclude"
+      },
+      "levels": {
+        "security-awareness": 3
+      }
+    },
+    {
+      "key": "mair",
+      "display_name": "Mair",
+      "email": "mair@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "fundraising": "offers",
+        "bookkeeping": "offers"
+      },
+      "causes": {
+        "food-security": "prefer"
+      },
+      "levels": {
+        "fundraising": 4,
+        "bookkeeping": 3
+      }
+    },
+    {
+      "key": "gethin",
+      "display_name": "Gethin",
+      "email": "gethin@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "first-aid": "offers",
+        "van-driving": "offers",
+        "cooking": "offers"
+      },
+      "causes": {
+        "food-security": "prefer"
+      },
+      "levels": {
+        "first-aid": 3,
+        "van-driving": 3,
+        "cooking": 2
+      }
+    },
+    {
+      "key": "seren",
+      "display_name": "Seren",
+      "email": "seren@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "literacy-tutoring": "offers",
+        "active-listening": "offers",
+        "welsh-translation": "offers"
+      },
+      "causes": {
+        "education": "prefer"
+      },
+      "levels": {
+        "literacy-tutoring": 4,
+        "active-listening": 3,
+        "welsh-translation": 3
+      }
+    },
+    {
+      "key": "aled",
+      "display_name": "Aled",
+      "email": "aled@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "bookkeeping": "offers",
+        "fundraising": "offers"
+      },
+      "causes": {},
+      "levels": {
+        "bookkeeping": 2,
+        "fundraising": 2
+      },
+      "learning": [
+        "data-analysis"
+      ]
+    },
+    {
+      "key": "nerys",
+      "display_name": "Nerys",
+      "email": "nerys@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "active-listening": "offers",
+        "literacy-tutoring": "offers",
+        "cooking": "offers"
+      },
+      "causes": {
+        "education": "prefer",
+        "homelessness": "prefer"
+      },
+      "levels": {
+        "active-listening": 3,
+        "literacy-tutoring": 2,
+        "cooking": 3
+      }
+    },
+    {
+      "key": "ifan",
+      "display_name": "Ifan",
+      "email": "ifan@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "fundraising": "offers",
+        "first-aid": "offers"
+      },
+      "causes": {},
+      "levels": {
+        "fundraising": 1,
+        "first-aid": 2
+      }
+    },
+    {
+      "key": "elin",
+      "display_name": "Elin",
+      "email": "elin@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "literacy-tutoring": "offers",
+        "welsh-translation": "offers"
+      },
+      "causes": {
+        "education": "prefer"
+      },
+      "levels": {
+        "literacy-tutoring": 3,
+        "welsh-translation": 4
+      }
+    },
+    {
+      "key": "deian",
+      "display_name": "Deian",
+      "email": "deian@cyberscallywags.uk",
+      "volunteers_with": [
+        "interlinkrct"
+      ],
+      "skills": {
+        "active-listening": "offers",
+        "cooking": "offers"
+      },
+      "causes": {},
+      "levels": {
+        "active-listening": 2,
+        "cooking": 2
+      }
     }
   ],
   "submissions": [
@@ -384,6 +878,339 @@
       "outcome": "rejected",
       "reviewer": "kofi",
       "reason": "Already covered by an existing programme this season."
+    },
+    {
+      "key": "small-charity-data-health-check",
+      "org": "datakind-uk",
+      "author": "owen",
+      "title": "Small Charity Data Health Check",
+      "summary": "Survey how five fictional small charities collect and use their data, and chart where each one could start.",
+      "cause": "education",
+      "required": [
+        "python",
+        "data-visualisation"
+      ],
+      "optional": [
+        "web-development",
+        "welsh-translation"
+      ],
+      "outcome": "approved",
+      "reviewer": "rhiannon",
+      "reason": "A clear question and a team that can answer it."
+    },
+    {
+      "key": "regional-grant-outcomes-explorer",
+      "org": "datakind-uk",
+      "author": "leila",
+      "title": "Regional Grant Outcomes Explorer",
+      "summary": "A small web page where the grantees of a fictional regional funder can explore what their grants achieved.",
+      "cause": "digital-inclusion",
+      "required": [
+        "python",
+        "web-development"
+      ],
+      "optional": [
+        "data-visualisation"
+      ],
+      "outcome": "approved",
+      "reviewer": "ella",
+      "reason": "Well scoped, and the funder has agreed to share its data."
+    },
+    {
+      "key": "volunteer-hours-tracker",
+      "org": "datakind-uk",
+      "author": "owen",
+      "title": "Volunteer Hours Tracker",
+      "summary": "A shared spreadsheet and a chart so a fictional charity can see the hours its volunteers give.",
+      "cause": "education",
+      "required": [
+        "python"
+      ],
+      "optional": [
+        "data-visualisation"
+      ],
+      "outcome": "changes_requested",
+      "reviewer": "ella",
+      "reason": "Say which charity will own the tracker once the project ends."
+    },
+    {
+      "key": "open-data-training-day",
+      "org": "datakind-uk",
+      "author": "hana",
+      "title": "Open Data Training Day",
+      "summary": "A one-day workshop showing fictional charity staff how to chart open data about their area.",
+      "cause": "education",
+      "required": [
+        "data-visualisation"
+      ],
+      "optional": [
+        "python"
+      ],
+      "outcome": "approved",
+      "reviewer": "rhiannon",
+      "reason": "Approved for the spring programme.",
+      "withdrawn": {
+        "by": "nicole",
+        "reason": "The partner charity postponed the day until next year."
+      }
+    },
+    {
+      "key": "data-clinic-drop-in",
+      "org": "datakind-uk",
+      "author": "leila",
+      "title": "Data Clinic Drop-in",
+      "summary": "A monthly hour where fictional charities bring one data question.",
+      "cause": "digital-inclusion",
+      "required": [],
+      "optional": [],
+      "outcome": "draft"
+    },
+    {
+      "key": "chatbot-for-every-charity",
+      "org": "datakind-uk",
+      "author": "marek",
+      "title": "Chatbot for Every Charity",
+      "summary": "Build one chatbot that answers any question for any charity.",
+      "cause": "digital-inclusion",
+      "required": [
+        "python"
+      ],
+      "optional": [],
+      "outcome": "rejected",
+      "reviewer": "ella",
+      "reason": "Too broad to scope safely. Come back with one charity and one question."
+    },
+    {
+      "key": "youth-club-online-safety",
+      "org": "cyber-scallywags",
+      "author": "efa",
+      "title": "Youth Club Online Safety Sessions",
+      "summary": "Weekly drop-in sessions at a fictional youth club on passwords, scams and staying safe online.",
+      "cause": "digital-inclusion",
+      "required": [
+        "security-awareness"
+      ],
+      "optional": [
+        "web-development",
+        "welsh-translation"
+      ],
+      "outcome": "approved",
+      "reviewer": "kofi",
+      "reason": "Approved: the youth club has offered a room every Thursday."
+    },
+    {
+      "key": "youth-charity-website-health-check",
+      "org": "cyber-scallywags",
+      "author": "idris",
+      "title": "Youth Charity Website Health Check",
+      "summary": "Check the websites of fictional local youth charities for broken pages, slow loading and out-of-date software, and fix what we can.",
+      "cause": "digital-inclusion",
+      "required": [
+        "web-development",
+        "python"
+      ],
+      "optional": [
+        "security-awareness"
+      ],
+      "outcome": "approved",
+      "reviewer": "tomos",
+      "reason": "A good first project for newer members of the pack."
+    },
+    {
+      "key": "python-club-starter-kit",
+      "org": "cyber-scallywags",
+      "author": "jamal",
+      "title": "Python Club Starter Kit",
+      "summary": "Ready-made exercises and a setup guide so a fictional school can start its own Python club.",
+      "cause": "education",
+      "required": [
+        "python"
+      ],
+      "optional": [
+        "web-development"
+      ],
+      "outcome": "submitted"
+    },
+    {
+      "key": "repair-cafe-tech-table",
+      "org": "cyber-scallywags",
+      "author": "anwen",
+      "title": "Repair Café Tech Table",
+      "summary": "A table at a fictional repair café where people get help making an old laptop or phone safe to use again.",
+      "cause": "environment",
+      "required": [
+        "security-awareness"
+      ],
+      "optional": [
+        "web-development"
+      ],
+      "outcome": "changes_requested",
+      "reviewer": "tomos",
+      "reason": "Which repair café is this with, and how often does it meet?"
+    },
+    {
+      "key": "hack-for-good-weekend",
+      "org": "cyber-scallywags",
+      "author": "efa",
+      "title": "Hack for Good Weekend",
+      "summary": "A weekend where volunteers build small tools for fictional community groups.",
+      "cause": "education",
+      "required": [
+        "python",
+        "web-development"
+      ],
+      "optional": [
+        "security-awareness"
+      ],
+      "outcome": "approved",
+      "reviewer": "kofi",
+      "reason": "Approved, subject to the venue.",
+      "withdrawn": {
+        "by": "tomos",
+        "reason": "The venue fell through and no other date suited."
+      }
+    },
+    {
+      "key": "scam-awareness-talks",
+      "org": "cyber-scallywags",
+      "author": "rhys",
+      "title": "Scam Awareness Talks",
+      "summary": "Short talks at a fictional sheltered housing scheme on spotting phone and online scams.",
+      "cause": "digital-inclusion",
+      "required": [
+        "security-awareness"
+      ],
+      "optional": [
+        "welsh-translation"
+      ],
+      "outcome": "changes_requested",
+      "reviewer": "tomos",
+      "reason": "Say who at the housing scheme has agreed to host the talks.",
+      "revised": {
+        "summary": "Short talks at a fictional sheltered housing scheme on spotting phone and online scams. The scheme's manager has agreed to host one talk a month in the residents' lounge.",
+        "optional": [
+          "active-listening",
+          "welsh-translation"
+        ]
+      }
+    },
+    {
+      "key": "community-pantry-funding-bid",
+      "org": "interlinkrct",
+      "author": "mair",
+      "title": "Community Pantry Funding Bid",
+      "summary": "Write and cost a funding bid so a fictional community pantry can open a second day each week.",
+      "cause": "food-security",
+      "required": [
+        "fundraising",
+        "bookkeeping"
+      ],
+      "optional": [
+        "data-analysis"
+      ],
+      "outcome": "approved",
+      "reviewer": "huw",
+      "reason": "The pantry's committee is behind it and the deadline is realistic."
+    },
+    {
+      "key": "reading-buddies",
+      "org": "interlinkrct",
+      "author": "seren",
+      "title": "Reading Buddies",
+      "summary": "Volunteers read one to one with adults at a fictional community centre, in Welsh or English.",
+      "cause": "education",
+      "required": [
+        "literacy-tutoring",
+        "active-listening"
+      ],
+      "optional": [
+        "welsh-translation",
+        "first-aid"
+      ],
+      "outcome": "approved",
+      "reviewer": "huw",
+      "reason": "Several member groups asked for exactly this."
+    },
+    {
+      "key": "warm-hub-lunch-club",
+      "org": "interlinkrct",
+      "author": "gethin",
+      "title": "Warm Hub Lunch Club",
+      "summary": "A weekly hot lunch at a fictional chapel vestry through the winter months.",
+      "cause": "food-security",
+      "required": [
+        "cooking",
+        "first-aid"
+      ],
+      "optional": [
+        "van-driving"
+      ],
+      "outcome": "approved",
+      "reviewer": "huw",
+      "reason": "The chapel has offered its vestry and kitchen for the winter."
+    },
+    {
+      "key": "mens-shed-tool-library",
+      "org": "interlinkrct",
+      "author": "aled",
+      "title": "Men's Shed Tool Library",
+      "summary": "",
+      "cause": "environment",
+      "required": [],
+      "optional": [],
+      "outcome": "draft"
+    },
+    {
+      "key": "valleys-podcast-studio",
+      "org": "interlinkrct",
+      "author": "nerys",
+      "title": "Valleys Podcast Studio",
+      "summary": "Fit out a recording studio for community podcasts.",
+      "cause": "digital-inclusion",
+      "required": [
+        "web-development"
+      ],
+      "optional": [],
+      "outcome": "rejected",
+      "reviewer": "huw",
+      "reason": "Outside what our member groups have asked for this year."
+    },
+    {
+      "key": "welsh-story-time",
+      "org": "interlinkrct",
+      "author": "elin",
+      "title": "Welsh Story Time",
+      "summary": "A regular Welsh-language story session for families.",
+      "cause": "education",
+      "required": [
+        "literacy-tutoring",
+        "welsh-translation"
+      ],
+      "optional": [],
+      "outcome": "changes_requested",
+      "reviewer": "huw",
+      "reason": "Which library or group will host it, and how often?"
+    },
+    {
+      "key": "food-festival-first-aid",
+      "org": "interlinkrct",
+      "author": "gethin",
+      "title": "Food Festival First Aid Cover",
+      "summary": "First aid cover for a fictional community food festival.",
+      "cause": "food-security",
+      "required": [
+        "first-aid"
+      ],
+      "optional": [
+        "van-driving"
+      ],
+      "outcome": "approved",
+      "reviewer": "huw",
+      "reason": "Approved for the August festival.",
+      "withdrawn": {
+        "by": "huw",
+        "reason": "The festival was cancelled this year."
+      }
     }
   ],
   "teams": [
@@ -397,6 +1224,21 @@
       "org": "interlinkrct",
       "volunteer": "bryn",
       "completed": 1
+    },
+    {
+      "org": "interlinkrct",
+      "volunteer": "elin",
+      "completed": 2
+    },
+    {
+      "org": "interlinkrct",
+      "volunteer": "ifan",
+      "completed": 1
+    },
+    {
+      "org": "interlinkrct",
+      "volunteer": "deian",
+      "completed": 0
     }
   ],
   "project_onboarding": [
@@ -413,6 +1255,23 @@
         {
           "title": "Intro call with the project lead",
           "description": "A short call to agree what you will take on. The lead will get in touch to arrange it.",
+          "completed_by": "lead"
+        }
+      ]
+    },
+    {
+      "project": "youth-club-online-safety",
+      "enabled": true,
+      "steps": [
+        {
+          "title": "Read the session plan",
+          "description": "Read what a session covers and the questions people usually bring.",
+          "completed_by": "volunteer",
+          "template": "Next step"
+        },
+        {
+          "title": "Shadow a session",
+          "description": "Sit in on one Thursday session. The lead confirms it afterwards.",
           "completed_by": "lead"
         }
       ]
@@ -502,6 +1361,291 @@
           "role": "contributor"
         }
       ]
+    },
+    {
+      "key": "survey-data-clean-up",
+      "org": "datakind-uk",
+      "lead": "owen",
+      "reviewer": "rhiannon",
+      "title": "Survey Data Clean-up",
+      "summary": "Tidied three years of survey exports so a fictional youth charity could compare its results year on year.",
+      "cause": "education",
+      "required": [
+        "python"
+      ],
+      "optional": [
+        "data-visualisation"
+      ],
+      "started": "2026-07-06T09:00:00+00:00",
+      "completed": "2026-09-18T17:00:00+00:00",
+      "team": [
+        {
+          "volunteer": "owen",
+          "role": "lead",
+          "readiness": 4,
+          "rated_by": "rhiannon",
+          "skills": {
+            "python": 4
+          },
+          "note": "Kept the charity involved throughout and left clear notes behind."
+        },
+        {
+          "volunteer": "leila",
+          "role": "contributor",
+          "readiness": 2,
+          "rated_by": "owen",
+          "skills": {
+            "python": 2,
+            "data-visualisation": 3
+          },
+          "note": "Worked through the cleaning scripts on her own; the charts were a highlight."
+        },
+        {
+          "volunteer": "yusuf",
+          "role": "contributor"
+        }
+      ]
+    },
+    {
+      "key": "safer-internet-day-stalls",
+      "org": "cyber-scallywags",
+      "lead": "efa",
+      "reviewer": "kofi",
+      "title": "Safer Internet Day Stalls",
+      "summary": "Ran advice stalls in two fictional community centres for Safer Internet Day.",
+      "cause": "digital-inclusion",
+      "required": [
+        "security-awareness"
+      ],
+      "optional": [
+        "web-development"
+      ],
+      "started": "2026-02-02T09:00:00+00:00",
+      "completed": "2026-02-13T17:00:00+00:00",
+      "team": [
+        {
+          "volunteer": "efa",
+          "role": "lead",
+          "readiness": 4,
+          "rated_by": "kofi",
+          "skills": {
+            "security-awareness": 4
+          },
+          "note": "Organised both stalls and briefed every volunteer beforehand."
+        },
+        {
+          "volunteer": "rhys",
+          "role": "contributor",
+          "readiness": 3,
+          "rated_by": "efa",
+          "skills": {
+            "security-awareness": 3
+          },
+          "note": "Patient with every visitor and helped a newer volunteer find their feet."
+        },
+        {
+          "volunteer": "idris",
+          "role": "contributor",
+          "readiness": 2,
+          "rated_by": "efa",
+          "skills": {
+            "security-awareness": 2,
+            "web-development": 3
+          },
+          "note": "Dependable on the day and built the sign-up page for the stalls."
+        },
+        {
+          "volunteer": "lowri",
+          "role": "contributor"
+        }
+      ]
+    },
+    {
+      "key": "christmas-hamper-appeal",
+      "org": "interlinkrct",
+      "lead": "mair",
+      "reviewer": "huw",
+      "title": "Christmas Hamper Appeal",
+      "summary": "Raised the money for, packed and delivered hampers for a fictional group of member charities.",
+      "cause": "food-security",
+      "required": [
+        "fundraising",
+        "van-driving"
+      ],
+      "optional": [
+        "bookkeeping"
+      ],
+      "started": "2025-11-03T09:00:00+00:00",
+      "completed": "2025-12-22T17:00:00+00:00",
+      "team": [
+        {
+          "volunteer": "mair",
+          "role": "lead",
+          "readiness": 4,
+          "rated_by": "sian",
+          "skills": {
+            "fundraising": 4,
+            "bookkeeping": 3
+          },
+          "note": "Beat the appeal target and accounted for every pound."
+        },
+        {
+          "volunteer": "gethin",
+          "role": "contributor",
+          "readiness": 3,
+          "rated_by": "mair",
+          "skills": {
+            "van-driving": 3
+          },
+          "note": "Planned the delivery rounds and showed the other drivers the routes."
+        },
+        {
+          "volunteer": "aled",
+          "role": "contributor",
+          "readiness": 1,
+          "rated_by": "mair",
+          "skills": {
+            "fundraising": 1
+          },
+          "note": "A keen first project. Pair up with someone experienced on the next bid."
+        }
+      ]
+    }
+  ],
+  "placements": [
+    {
+      "project": "small-charity-data-health-check",
+      "volunteer": "leila",
+      "outcome": "team"
+    },
+    {
+      "project": "small-charity-data-health-check",
+      "volunteer": "yusuf",
+      "outcome": "team"
+    },
+    {
+      "project": "small-charity-data-health-check",
+      "volunteer": "hana",
+      "outcome": "invited"
+    },
+    {
+      "project": "small-charity-data-health-check",
+      "volunteer": "idris",
+      "outcome": "declined"
+    },
+    {
+      "project": "regional-grant-outcomes-explorer",
+      "volunteer": "marek",
+      "outcome": "suspended",
+      "reason": "Paused until the data-sharing agreement with the funder is signed."
+    },
+    {
+      "project": "regional-grant-outcomes-explorer",
+      "volunteer": "idris",
+      "outcome": "invited",
+      "days_ago": 9
+    },
+    {
+      "project": "open-data-training-day",
+      "volunteer": "leila",
+      "outcome": "team"
+    },
+    {
+      "project": "youth-club-online-safety",
+      "volunteer": "jamal",
+      "outcome": "onboarding",
+      "steps": 0
+    },
+    {
+      "project": "youth-club-online-safety",
+      "volunteer": "rhys",
+      "outcome": "onboarding",
+      "steps": 1
+    },
+    {
+      "project": "youth-club-online-safety",
+      "volunteer": "anwen",
+      "outcome": "onboarding",
+      "steps": 2
+    },
+    {
+      "project": "youth-club-online-safety",
+      "volunteer": "dylan",
+      "outcome": "team"
+    },
+    {
+      "project": "youth-charity-website-health-check",
+      "volunteer": "efa",
+      "outcome": "team"
+    },
+    {
+      "project": "youth-charity-website-health-check",
+      "volunteer": "lowri",
+      "outcome": "left"
+    },
+    {
+      "project": "youth-charity-website-health-check",
+      "volunteer": "rhys",
+      "outcome": "removed",
+      "reason": "Could not make any of the three planning calls."
+    },
+    {
+      "project": "youth-charity-website-health-check",
+      "volunteer": "anwen",
+      "outcome": "passed_over",
+      "reason": "The web development places are filled for now."
+    },
+    {
+      "project": "youth-charity-website-health-check",
+      "volunteer": "jamal",
+      "outcome": "invitation_withdrawn",
+      "reason": "The Python checks are being done by the lead after all."
+    },
+    {
+      "project": "community-pantry-funding-bid",
+      "volunteer": "aled",
+      "outcome": "team"
+    },
+    {
+      "project": "community-pantry-funding-bid",
+      "volunteer": "ifan",
+      "outcome": "invited"
+    },
+    {
+      "project": "reading-buddies",
+      "volunteer": "nerys",
+      "outcome": "team"
+    },
+    {
+      "project": "reading-buddies",
+      "volunteer": "deian",
+      "outcome": "invited"
+    }
+  ],
+  "departures": [
+    {
+      "org": "interlinkrct",
+      "volunteer": "ifan"
+    }
+  ],
+  "vetting": [
+    {
+      "volunteer": "carys",
+      "action": "request_info",
+      "by": "mo",
+      "note": "Which dashboard tools have you used, and who were the dashboards for?"
+    },
+    {
+      "volunteer": "ben",
+      "action": "decline",
+      "by": "mo",
+      "note": "We could not confirm the experience on your profile. You are welcome to apply again."
+    },
+    {
+      "volunteer": "yusuf",
+      "action": "suspend",
+      "by": "sam",
+      "note": "Paused while we follow up a concern raised by a partner charity."
     }
   ]
 }

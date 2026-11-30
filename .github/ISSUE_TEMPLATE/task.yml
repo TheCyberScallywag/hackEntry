@@ -11,4 +11,4 @@ body:
     id: done
     attributes:
       label: Definition of done.
-      value: "- [ ] Tests added/updated\n- [ ] `uv run task verify` passes\n"
+      value: "- [ ] Tests added/updated\n- [ ] `uv run task lint` and `uv run task test` pass\n"

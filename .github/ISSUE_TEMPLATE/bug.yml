@@ -6,7 +6,7 @@ body:
     id: service
     attributes:
       label: Service
-      options: [api, ui, admin, neo4j, ci/cd, other]
+      options: [web, api, admin, mobile, graph (Relate), assistants, docs, ci/cd, other]
     validations: { required: true }
   - type: textarea
     id: what

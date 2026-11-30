@@ -6,9 +6,9 @@ Volunteer Network (the hackEntry repository) is Cyber Scallywags' entry for the 
 It is MIT licensed; `brand/` holds the brand kit, under CC0. This page comes from
 `brand/docs/about.md`.
 
-All people, projects and accounts in the demo are fictional. *DataKind UK* and *Cyber
-Scallywags* are used as illustrative organisation names only; their use implies no endorsement or
-live partnership.
+All people, projects and accounts in the demo are fictional. *DataKind UK*, *Cyber
+Scallywags* and *InterLinkRCT* are used as illustrative organisation names only; their use
+implies no endorsement or live partnership.
 
 ## Get in touch
 

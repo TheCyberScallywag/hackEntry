@@ -17,6 +17,12 @@ it needs Streamlit, an optional dependency.
 
 ::: app.services.submissions
 
+::: app.services.teams
+
+::: app.services.onboarding
+
+::: app.services.engagements
+
 ::: app.services.errors
 
 ::: app.placements
@@ -27,13 +33,23 @@ it needs Streamlit, an optional dependency.
 
 ::: app.catalogue
 
+::: app.org_profiles
+
 ::: app.notify
 
+::: app.mailer
+
 ::: app.auth
+
+::: app.audit
+
+::: app.observability
 
 ::: app.config
 
 ::: app.meta
+
+::: app.brandkit
 
 ::: app.sqlstore
 
@@ -47,7 +63,27 @@ it needs Streamlit, an optional dependency.
 
 ::: app.graph.aura
 
+::: app.agents.runner
+
+::: app.agents.deps
+
+::: app.agents.onboarding
+
+::: app.agents.projects
+
+::: app.agents.match
+
+::: app.agents.audit
+
+::: app.agents.evaluators
+
+::: app.agents.evals
+
 ::: app.web.api
+
+::: app.web.onboarding_api
+
+::: app.web.agents_api
 
 ::: app.web.schemas
 

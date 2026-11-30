@@ -27,10 +27,18 @@ extra_css = [
 
 nav = [
   { "Home" = "index.md" },
-  { "Project" = [
+  { "Guide" = [
+    "project/demo-guide.md",
+    "project/roles-and-onboarding.md",
+    "project/api.md",
+    "project/security.md",
+  ] },
+  { "Design" = [
     "project/solution-architecture.md",
     "project/relate.md",
     "project/tooling.md",
+  ] },
+  { "Submission" = [
     "project/demo-script.md",
     "project/verification.md",
     "project/devpost.md",

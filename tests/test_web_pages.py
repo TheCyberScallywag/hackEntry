@@ -239,7 +239,7 @@ def test_home_shows_review_counts(web: Web):
     web.sign_in("rhiannon")
     assert "Review queue (1 waiting)" in web.get("/home").text
     web.sign_in("kofi")
-    assert "Review queue (0 waiting)" in web.get("/home").text
+    assert "Review queue (2 waiting)" in web.get("/home").text
 
 
 # ------------------------------------------------------------------ cost per page

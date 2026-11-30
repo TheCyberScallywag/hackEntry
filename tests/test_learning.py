@@ -46,7 +46,12 @@ def test_it_shows_projects_that_use_the_skill_and_who_could_guide_it_as_a_number
     assert learn(web, "kofi") == [("Winter Outreach Kitchen", "Community cooking", 1, False)]
     # Asha wants first aid, which her own project needs and nobody on the team can guide.
     assert learn(web, "asha") == [("Winter Outreach Kitchen", "First aid", 0, True)]
-    assert learn(web, "dev") == []  # no published project of DataKind UK uses the skill
+    # Dev wants data visualisation: one DataKind UK project requires it and another benefits
+    # from it. The first has two people on its team who could guide him, the second one.
+    assert learn(web, "dev") == [
+        ("Small Charity Data Health Check", "Data visualisation", 2, False),
+        ("Regional Grant Outcomes Explorer", "Data visualisation", 1, False),
+    ]
     rows = web.rt.graph.read(
         cypher.LEARNING_OPPORTUNITIES, {"volunteer": USERS["kofi"], "orgs": [CS]}
     )
@@ -105,10 +110,10 @@ def test_it_is_on_the_profile_form_the_matches_page_and_in_the_api(web: Web):
     # Unticking every box on the form clears them; a form without the boxes leaves them alone.
     current = services.get_profile(web.rt.db, USERS["kofi"])
     form = {"display_name": "Kofi", "version": current.version, "learning_form": "1",
-            "skill:data-analysis": "offers", "learn:python": "1"}  # fmt: skip
+            "skill:data-analysis": "offers", "learn:carpentry": "1"}  # fmt: skip
     assert web.post("/profile", form).status_code == 303
-    assert services.get_profile(web.rt.db, USERS["kofi"]).learning == ["python"]
+    assert services.get_profile(web.rt.db, USERS["kofi"]).learning == ["carpentry"]
     save_profile(web, "kofi")
-    assert services.get_profile(web.rt.db, USERS["kofi"]).learning == ["python"]
+    assert services.get_profile(web.rt.db, USERS["kofi"]).learning == ["carpentry"]
     web.sign_in("kofi")
     assert "Where you could learn" not in web.get("/matches?scope=all").text

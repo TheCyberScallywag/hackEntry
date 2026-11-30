@@ -114,9 +114,12 @@ def test_rbac_snapshot_lists_every_role_holder_without_contact_details(web: Web)
     }  # fmt: skip
     by_org = {o["name"]: o for o in snapshot["organisations"]}
     assert [(r["display_name"], r["role"]) for r in by_org["Cyber Scallywags"]["roles"]] == [
-        ("Kofi", "org_admin")
-    ]
-    assert by_org["InterLinkRCT"]["roles"] == [] and by_org["DataKind UK"]["volunteers"] == 5
+        ("Kofi", "org_admin"), ("Tomos", "reviewer"), ("Priya", "team_coordinator"),
+    ]  # fmt: skip
+    assert [(r["display_name"], r["role"]) for r in by_org["InterLinkRCT"]["roles"]] == [
+        ("Huw", "reviewer"), ("Sian", "team_coordinator"),
+    ]  # fmt: skip
+    assert by_org["DataKind UK"]["volunteers"] == 13
     assert "@" not in json.dumps(snapshot)
 
 

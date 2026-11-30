@@ -83,7 +83,7 @@ def test_a_completed_project_is_history_in_the_graph_and_matches_nobody(web: Web
     statuses = web.rt.graph.read(
         "MATCH (p:Project) RETURN p.status AS status, count(p) AS n ORDER BY status"
     )
-    assert statuses == [{"status": "completed", "n": 2}, {"status": "published", "n": 4}]
+    assert statuses == [{"status": "completed", "n": 5}, {"status": "published", "n": 11}]
     for statement, params in (
         (cypher.MATCH_CANDIDATES, cypher.match_params(orgs=[CS, DK])),
         (cypher.BROWSE_PROJECTS, {"org": CS, "project": ""}),
@@ -187,7 +187,8 @@ def test_completing_a_project_turns_its_team_into_history(web: Web):
     assert any("is complete. Thank you" in m for m in as_(web, "dev").messages())
     assert any("Your invitation to it has closed" in m for m in as_(web, "asha").messages())
     assert not any("is complete" in m for m in as_(web, "cerys").messages())  # she did it
-    assert as_(web, "dev").get(f"/orgs/{DK}/projects").json() == []
+    listed = as_(web, "dev").get(f"/orgs/{DK}/projects").json()
+    assert FOOD_BANK not in [p["project"] for p in listed]
 
 
 # ------------------------------------------------------------------ rating

@@ -50,7 +50,7 @@ listening; 27 nodes).
 | Pattern of a committed, read-only single-file `.rl` store plus a seed command | kept: `data/demo.rl` and `python -m app.cli bundle` |
 | Relate v1.0.1 pin, `--read-only` inspection commands, the `relate` CLI workflow | kept and documented |
 | AuraDB connection handling (environment variables, `neo4j+s://` check, `RoutingControl`) and the scope-prefixed seed idea | reimplemented in `src/app/graph/aura.py` as a push plus parity check |
-| Compose single-volume idea | extended to a four-service stack (web, admin, mobile, docs) |
+| Compose single-volume idea | extended to a five-service stack (web, admin, mobile, docs, mail) with an opt-in tunnel |
 
 The PoC's matching query (`HAS_SKILL` plus `INTERESTED_IN`) was **not** reused. The new query adds
 membership, offers versus skills, exclusions, preferences, optional skills, ranking and gaps.
@@ -82,19 +82,29 @@ membership, offers versus skills, exclusions, preferences, optional skills, rank
 - A JSON API covering every action, with OpenAPI docs (`src/app/web/api.py`).
 - Streamlit admin console as a pure API client: screening, organisation management, users and
   roles, projection health and graph inspection.
-- Operator CLI (reset, bundle, inspect, matches, status, drain, grant-reviewer, aura-push,
-  aura-parity), the demo fixture, the bundled `data/demo.rl`, and the AuraDB push and parity
-  check.
-- Test suite (`tests/`): 365 tests (363 run locally; the AuraDB and Compose tests are gated), using
-  temporary SQLite and real Relate stores; 39 mobile specs.
-- Compose stack, CI workflow, and documentation (README, this file, `docs/content/project/verification.md`,
-  `docs/content/project/devpost.md`, `docs/content/project/demo-script.md`).
+- Onboarding workflows for organisations and for project teams, with email templates, an email
+  outbox and SMTP delivery (`src/app/services/onboarding.py`, `src/app/mailer.py`).
+- Participation history, ratings, history sharing, skill levels and learning goals
+  (`src/app/services/engagements.py`), and the skills ontology in the catalogue and the graph.
+- Six Pydantic AI assistants with approval-gated writes, output validators, run limits, online
+  evaluators and offline evaluation suites (`src/app/agents/`).
+- The audit trail and its checks, and Logfire tracing (`src/app/audit.py`,
+  `src/app/observability.py`).
+- Operator CLI (reset, bundle, inspect, schema, matches, status, drain, grant-reviewer, openapi,
+  evals, audit, brand, about, contributors, aura-push, aura-parity), the demo fixture and its
+  seed, which plays every state through the application's own services, the bundled
+  `data/demo.rl`, and the AuraDB push and parity check.
+- Test suite (`tests/`): 435 tests (433 run locally; the AuraDB and Compose tests are gated),
+  using temporary SQLite and real Relate stores; 39 mobile specs.
+- Compose stack, CI workflow, and documentation (README and the pages under
+  `docs/content/project/`).
 
 ## AI assistance (significant; disclose it)
 
 Most of the code, tests, fixtures and documentation in this entry were written by an AI coding
-assistant, **Claude (Anthropic), running in Claude Code**, in one working session on 13 November
-2026. The project owner wrote the brief: stack, data-ownership rules, matching rules, judging
+assistant, **Claude (Anthropic), running in Claude Code**, starting with one working session on
+13 November 2026 and continuing in further sessions through November 2026 (the Git history has
+the dates). The project owner wrote the brief: stack, data-ownership rules, matching rules, judging
 focus and submission materials. The assistant then:
 
 - inspected the template and the PoC;
@@ -102,7 +112,10 @@ focus and submission materials. The assistant then:
 - designed the schema, graph model and projection approach;
 - wrote the application, mobile app, tests and docs;
 - ran the tests, the uv path and the Compose stack, and reported the results in
-  `docs/content/project/verification.md`.
+  `docs/content/project/verification.md`;
+- in later sessions, reviewed the work (the dated `*_REVIEW.md`, `*_PROPOSAL.md` and
+  `*_RECOMMENDATIONS.md` files at the repository root), then built the changes that came out of
+  those reviews and revised the documentation.
 
 The project owner remains responsible for reviewing, editing and submitting the work.
 
@@ -118,10 +131,16 @@ The project owner remains responsible for reviewing, editing and submitting the 
 | Starlette, Uvicorn, Jinja2, httpx, pandas | BSD-3-Clause / BSD |
 | python-multipart, Streamlit | Apache-2.0 |
 | argon2-cffi, Pydantic, pydantic-settings, pytest | MIT |
+| Pydantic AI, pydantic-graph, pydantic-evals, Pydantic Logfire (SDK) | MIT |
+| Mailpit (Compose `mail` service, pulled image) | MIT |
+| cloudflared (opt-in Compose `tunnel` service, pulled image) | Apache-2.0 |
 | Neo4j Python driver 6.4 (optional) | Apache-2.0 AND Python-2.0 |
 | Angular 22, Ionic 9, Ionicons 8, Capacitor 8 | MIT |
 | RxJS 7.8 | Apache-2.0 |
 
 The versions are those in `uv.lock` and `mobile/package-lock.json` when this was written.
-*DataKind UK* and *Cyber Scallywags* are used only as illustrative, configurable names. Neither
-endorsement nor partnership is implied, and no real organisation's branding or data is used.
+*DataKind UK*, *Cyber Scallywags* and *InterLinkRCT* are used only as illustrative, configurable
+names. Neither endorsement nor partnership is implied. Their logos and photographs under
+`data/orgs/` were copied from their public websites to identify them in the demo; they belong to
+those organisations and are **not** covered by this repository's licences (see
+`data/orgs/README.md`). No real organisation's data is used.

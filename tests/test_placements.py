@@ -29,10 +29,10 @@ def _forget(web: Web, project: str, volunteer: str) -> None:
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    """A row bound of 3: enough for any one demo project, too few for a whole organisation
-    once DataKind UK has two published projects."""
+    """A row bound of 8: enough for any one demo project or volunteer (the largest has six
+    pairs), too few for a whole organisation."""
     return Settings(
-        data_dir=tmp_path / "var", projector_interval_seconds=3600, graph_max_rows=3,
+        data_dir=tmp_path / "var", projector_interval_seconds=3600, graph_max_rows=8,
         _env_file=None,
     )  # fmt: skip
 
@@ -46,10 +46,16 @@ def test_no_offer_lapses_when_an_organisation_has_more_pairs_than_the_row_bound(
     after = _states(web)
     audit_pairs = [pair for pair in after if pair[0] == AUDIT]
     assert audit_pairs, "the newly published project found its candidates"
-    assert len(audit_pairs) + 3 > web.rt.graph.max_rows  # the organisation is over the bound
+    with web.rt.db.read() as conn:
+        in_org = conn.execute(
+            "SELECT count(*) FROM placements p JOIN submissions s ON s.id = p.project_id "
+            "WHERE s.org_id = ? AND s.state = 'published'",
+            (DK,),
+        ).fetchone()[0]
+    assert in_org > web.rt.graph.max_rows  # the organisation is over the bound
     assert {pair: after[pair] for pair in before} == before  # and nothing was lapsed
     assert placements.sweep(web.rt.db, web.rt.graph) == 0  # a full sweep agrees
-    assert "lapsed" not in _states(web).values()
+    assert _states(web) == after
 
 
 def test_a_read_over_the_bound_fails_loudly_and_changes_nothing(web: Web):
@@ -109,9 +115,12 @@ def test_scoped_sweep_reconciles_a_volunteer_or_a_project(web: Web):
 
 
 def test_scoped_sweep_lapses_and_revives_like_the_full_one(web: Web):
+    def lapsed() -> set:
+        return {pair for pair, state in _states(web).items() if state == "lapsed"}
+
+    seeded = lapsed()  # the demo starts with offers that lapsed
     save_profile(web, "dev", skills={"data-analysis": "exclude"})
-    lapsed = {pair for pair, state in _states(web).items() if state == "lapsed"}
-    assert lapsed == {(FOOD_BANK, USERS["dev"])}  # only Dev's own offer closed
+    assert lapsed() - seeded == {(FOOD_BANK, USERS["dev"])}  # only Dev's own offer closed
     save_profile(web, "dev", skills={"data-analysis": "offers"})
     assert _states(web)[(FOOD_BANK, USERS["dev"])] == "eligible"
 

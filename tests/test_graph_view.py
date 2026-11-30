@@ -7,10 +7,10 @@ from tests.test_rbac_onboarding import as_
 def test_the_view_is_the_whole_graph_with_names_for_the_admin(web: Web):
     view = as_(web, "sam").get("/admin/graph/view").json()
     assert view["too_large"] is False and view["max_rows"] == 500
-    assert len(view["nodes"]) == sum(row["nodes"] for row in view["labels"]) == 80
-    assert len(view["edges"]) == sum(e["relationships"] for e in view["model"]) == 176
+    assert len(view["nodes"]) == sum(row["nodes"] for row in view["labels"]) == 145
+    assert len(view["edges"]) == sum(e["relationships"] for e in view["model"]) == 451
     keys = {n["key"] for n in view["nodes"]}
-    assert len(keys) == 80  # a key is unique where an id alone need not be
+    assert len(keys) == 145  # a key is unique where an id alone need not be
     assert all(e["source"] in keys and e["target"] in keys for e in view["edges"])
     captions = {n["key"]: n["caption"] for n in view["nodes"]}
     assert captions[f"Volunteer:{USERS['asha']}"] == "Asha"  # the graph itself holds only the ID
@@ -40,7 +40,7 @@ def test_a_view_past_the_row_bound_is_reported_not_cut_short(web: Web):
     assert view["too_large"] is True and view["nodes"] == [] and view["edges"] == []
     assert view["max_rows"] == 100 and len(view["model"]) == 25
     narrowed = sam.get("/admin/graph/view?label=Organisation&label=Project").json()
-    assert narrowed["too_large"] is False and len(narrowed["nodes"]) == 9
+    assert narrowed["too_large"] is False and len(narrowed["nodes"]) == 19
 
 
 def test_only_a_system_admin_sees_the_view(web: Web):

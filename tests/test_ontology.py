@@ -5,7 +5,7 @@ import json
 import pytest
 
 from app import matching
-from app.catalogue import get_catalogue, load_catalogue, text_query
+from app.catalogue import get_catalogue, load_catalogue, stable_id, text_query
 from app.config import FIXTURES_DIR
 from app.graph import cypher
 from app.runtime import seed_catalogue
@@ -128,13 +128,22 @@ def _close(web: Web, org: str, project: str, reviewer: str = "kofi") -> dict[str
 
 def test_close_lists_volunteers_who_offer_an_adjacent_skill(web: Web):
     # Related skills: Farah offers fundraising and Asha data analysis, both next to bookkeeping;
-    # Cerys offers bookkeeping, next to data analysis.
+    # Cerys offers bookkeeping, next to data analysis, and so are the Python and data
+    # visualisation that five more DataKind UK volunteers offer.
     assert _close(web, DK, FOOD_BANK, "rhiannon") == {
         "Bookkeeping": [("Farah", ["Fundraising"]), ("Asha", ["Spreadsheet and data analysis"])],
-        "Spreadsheet and data analysis": [("Cerys", ["Bookkeeping"])],
+        "Spreadsheet and data analysis": [
+            ("Marek", ["Python programming"]),
+            ("Idris", ["Python programming"]),
+            ("Leila", ["Data visualisation", "Python programming"]),
+            ("Hana", ["Data visualisation"]),
+            ("Cerys", ["Bookkeeping"]),
+            ("Owen", ["Data visualisation", "Python programming"]),
+        ],
     }
     # Same area: carpentry and gardening are both practical trades.
-    garden = web.rt.graph.read(cypher.CLOSE_CANDIDATES, {"org": IL, "project": ""})
+    beds = stable_id("p", "community-garden-beds")
+    garden = web.rt.graph.read(cypher.CLOSE_CANDIDATES, {"org": IL, "project": beds})
     assert [(r["skill"], r["volunteer"], r["via"]) for r in garden] == [
         ("gardening", USERS["bryn"], ["carpentry"])
     ]
