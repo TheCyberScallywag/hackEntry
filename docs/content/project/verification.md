@@ -1,10 +1,42 @@
 # Verification record
 
-Recorded on 13 November 2026 on macOS (Darwin 25.6, arm64), CPython 3.14.5, uv 0.12.19, Relate CLI
-v1.0.1, `relate-db` 1.0.1, Docker 29.9.2 and Node 24.21. These are the actual results from this
-session.
+What was run, when, and with which results. The newest run is first; the earlier sections are
+kept as they were written, so their counts are those of their dates.
 
-## Reference PoC and engine checks
+## Latest run: 30 November 2026
+
+On macOS (Darwin 25.6, arm64), CPython 3.14, `relate-db` 1.0.1, after the demo seed was extended
+to cover every state and the documentation was revised.
+
+| Check | Result |
+|---|---|
+| `uv run task lint` | **Pass**, 133 files |
+| `uv run task test` | **433 passed, 2 skipped**, 96% line coverage, in about 95 seconds |
+| Skipped | `tests/test_aura.py` (no dev AuraDB credentials) and `tests/test_compose.py` (`COMPOSE_WEB_URL` not set) |
+| `uv run task docs` (portal and manual, warnings as errors) | **Pass** |
+| `uv run task inspect` on the bundled `data/demo.rl` | **Pass**: 23 rows; the store holds 145 nodes and 451 relationships in 9 labels and 25 relationship types |
+| Clean start: `DATA_DIR=<empty> PORT=8090 uv run python -m app.serve web` | **Pass.** Seeded on first start; `/healthz` answered; 41 accounts and 26 suggestions |
+| Walkthrough in a browser (headless Chromium, two sessions), steps 1, 2, 4, 5 and 6 of the [demo guide](demo-guide.md) | **Pass**, recorded as a silent video (not in the repository) |
+| Walkthrough over the JSON API on a second fresh instance, steps 1 to 7 | **Pass**: Kofi 403 on the DataKind UK queue and 404 on the suggestion; approval published within two seconds; Zoe 403 on the queue, Ella 403 on the candidates; Asha's exclusion hid two projects and opened the gaps the guide names; Mo approved Nia, she became a candidate, Asha invited her, she said yes and was on the team |
+
+Not re-run on this date: the mobile lint, tests and build (39 tests counted in the 11 spec
+files, unchanged); the Docker Compose build and its smoke test, whose last recorded run below
+predates the `mail` and `tunnel` services; the admin console under real Streamlit; AuraDB (see
+below). The assistants have only ever been run against scripted stand-in models: no run against
+a real model, and no offline eval run, is recorded.
+
+The walkthrough check found three places where the written steps had drifted from the
+application, all corrected in the docs: Asha's active organisation on a fresh demo is Cyber
+Scallywags, not DataKind UK; after approval the author is the project's lead and on its team, so
+she is not listed as a candidate; and a newly vetted volunteer is invited by the lead before she
+can say yes.
+
+## First record: 13 November 2026
+
+Recorded on macOS (Darwin 25.6, arm64), CPython 3.14.5, uv 0.12.19, Relate CLI v1.0.1,
+`relate-db` 1.0.1, Docker 29.9.2 and Node 24.21. These are the actual results from that session.
+
+### Reference PoC and engine checks
 
 | Check | Result |
 |---|---|
@@ -20,7 +52,7 @@ session.
 `uv.lock`. It runs on 3.14 and produces files the 1.0.1 CLI can read, so the PoC's subprocess CLI
 adapter is not needed. The CLI is still used for inspection.
 
-## Automated tests
+### Automated tests
 
 ```text
 $ uv run task lint
@@ -53,7 +85,7 @@ SKIPPED tests/test_compose.py: COMPOSE_WEB_URL not set   (run separately, below)
 **39 tests in 11 files** (re-run after the November 2026 refactor). `npm run build -- --configuration production` succeeded. The Docker
 `mobile` image runs the same lint and test stage during its build, and that build passed.
 
-## Clean-start paths
+### Clean-start paths
 
 | Path | Result |
 |---|---|
@@ -121,7 +153,8 @@ reports the failing organisation.
 ## Blockers and remaining work
 
 - **AuraDB parity unverified** (no credentials, as above).
-- **Not done in this session, left to the owner:** recording the demo video, checking the current
+- **Left to the owner:** recording the narrated demo video (a silent run-through exists; see the
+  [demo script](demo-script.md)), checking the current
   Devpost rules (the overview and rules word the extension policy differently), adding the
   repository and video links to `docs/content/project/devpost.md`, committing, publishing and submitting.
 - **Git:** when this record was first written nothing had been committed. The work has since
@@ -129,8 +162,9 @@ reports the failing organisation.
   `ecfee3ce58cd966c4ccaf375e5811969da9aece7`. The "Suggested commits" below are kept for the
   record only.
 - **Not built (out of scope for the slice):** availability and scheduling; reviewer invitations
-  from the UI (roles are granted by the seed or `app.cli grant-reviewer`); account deletion and
-  data export; rate limiting on sign-in; email verification; a native Capacitor build of the
+  from the UI (roles are granted by the seed, a system admin or `app.cli grant-reviewer`); account
+  deletion and data export; rate limiting on sign-in (failed sign-ins are audited); email
+  verification; assistant panels in the web pages and the mobile app; a native Capacitor build of the
   companion (only the web build was tested).
 - `examples/brands/neutral/` is the template's neutral brand kit. The app does not use it; a
   test loads it to prove that a different brand folder still passes the brand checks.

@@ -34,6 +34,8 @@ A missing image, a logo or hero without alt text, a favicon that is not a real P
 colour pair below WCAG AA contrast (4.5:1): text, muted text, accent and highlight on that
 scheme's background and surface, cream on navy, and the button text on the accent.
 
-To deploy one built image under another brand, mount a brand folder into the web and admin
-containers and set `BRAND_DIR` to it: both serve that brand's name, theme and images without a
-rebuild. The mobile app and the docs are static builds, so they need `task sync` and a rebuild.
+A built image carries the brand it was built with: the wheel packages `brand/` inside the `app`
+package, and the web app and the admin console read it from there. There is no setting that
+points a running service at another brand folder, so a re-brand means editing `brand/`, running
+`task sync` and rebuilding the images. The mobile app and the docs are static builds and need
+the same.

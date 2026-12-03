@@ -6,7 +6,7 @@
 | **Scope** | Web app, JSON API, Ionic mobile app, Streamlit admin console, Relate graph, optional AuraDB |
 | **Status** | Working build, verified locally and under Docker Compose |
 | **Engines** | Python 3.14, Relate 1.0.1 (embedded `relate-db`), SQLite (WAL) |
-| **Companion docs** | [README](https://github.com/TheCyberScallywag/hackEntry/blob/main/README.md), [Relate in this application](relate.md), [tooling](tooling.md), [verification record](verification.md), [demo script](demo-script.md), [reuse and attribution](reuse-and-attribution.md) |
+| **Companion docs** | [README](https://github.com/TheCyberScallywag/hackEntry/blob/main/README.md), [demo guide](demo-guide.md), [roles and onboarding](roles-and-onboarding.md), [the API, assistants and audit](api.md), [security and privacy](security.md), [Relate in this application](relate.md), [tooling](tooling.md), [verification record](verification.md), [reuse and attribution](reuse-and-attribution.md) |
 
 ---
 
@@ -47,9 +47,15 @@ The solution covers:
   reviewed by the organisation, may be sent back for scoping, and is then approved and made
   active.
 - **Matching** on a graph engine (Relate), with explainable results and coverage gaps.
+- **A skills ontology:** skills sit in areas and have neighbours, so the graph can also say who
+  is *close* to a skill a project lacks, and where else in the network a skill is needed.
+- **Participation history:** each spell on a team is recorded, the lead side rates how it went,
+  and a volunteer chooses which organisations may see a summary of their work elsewhere.
 - **Three clients** on one backend: server-rendered web pages, an Ionic mobile app and a
   Streamlit admin console.
 - **In-app notifications** at every state change, and onboarding emails over SMTP.
+- **Six optional assistants** (Pydantic AI) that explain and advise through the same services,
+  an **audit trail** with automatic checks, and traces to Logfire.
 - **Optional AuraDB** push and parity check, run only on request.
 
 **Out of scope:** SMS and push delivery, email beyond the onboarding emails, production hosting, single sign-on, and publishing to
@@ -129,7 +135,7 @@ commands, including the tasks, the pre-commit hooks, CI and the docs toolchain.
 | Config | pydantic-settings | 2.16 | Typed settings from env and `.env` |
 | Passwords | argon2-cffi | 25.1 | Argon2id hashing |
 | Graph engine | **Relate** (`relate-db`), a Neo4j Labs project | **1.0.1** | Embedded, single-file `.rl` graph; Cypher; PEP 249 driver. See [Relate in this application](relate.md). |
-| Transactional store | SQLite (stdlib) | bundled | WAL mode, `BEGIN IMMEDIATE`, schema version 9 |
+| Transactional store | SQLite (stdlib) | bundled | WAL mode, `BEGIN IMMEDIATE`, schema version 12 |
 | Assistants | Pydantic AI (`pydantic-ai-slim[anthropic]`), `pydantic-graph` | 2.71 | Six agents over the service layer; off until `AGENT_MODEL` is set. See [7.7](#77-assistants). |
 | Evaluation | `pydantic-evals` | 2.71 | Evaluators on every live run, and offline datasets (`app.cli evals`) |
 | Observability | Pydantic Logfire | 6.0 | Traces, metrics and evaluation results; sent only when `LOGFIRE_TOKEN` is set |
@@ -152,7 +158,7 @@ commands, including the tasks, the pre-commit hooks, CI and the docs toolchain.
 
 | Tool | Use |
 |---|---|
-| pytest 9 + coverage | 365 backend tests, with line coverage on every run; `aura` and `compose` markers for gated tests |
+| pytest 9 + coverage | 435 backend tests, with line coverage on every run (96%); `aura` and `compose` markers for gated tests |
 | Admin console tests | `tests/test_admin_console.py` drives the console for each role through a small stand-in for Streamlit, against the real API |
 | Ruff 0.17 | Lint and format (line length 100) |
 | ESLint + Angular CLI | Mobile lint and production build |
@@ -186,19 +192,21 @@ adapter, the projector, each query and how to inspect the graph.
 ```mermaid
 flowchart LR
   subgraph Interface
-    api["web/api.py · onboarding_api.py · agents_api.py<br/>JSON API (about 90 endpoints)"]
+    api["web/api.py · onboarding_api.py · agents_api.py<br/>JSON API (100 endpoints)"]
     main["web/main.py · web/pages/<br/>app factory, CSP, HTML routes, error pages"]
     admin["admin/main.py<br/>Streamlit console"]
-    cli["cli.py<br/>reset · bundle · inspect · drain · aura-*"]
+    cli["cli.py<br/>reset · bundle · inspect · schema · drain · audit · evals · aura-*"]
   end
   subgraph Domain
-    services["services/<br/>access, roles, vetting, orgs, profiles,<br/>submissions, teams, onboarding"]
+    services["services/<br/>access, roles, vetting, orgs, profiles,<br/>submissions, teams, onboarding, engagements"]
     placements["placements.py<br/>candidate sweep, invitations, teams"]
     matching["matching.py<br/>access + freshness around Relate reads"]
     profile["profile_view.py<br/>Profile screen model"]
     notify["notify.py<br/>in-app notifications"]
     mailer["mailer.py<br/>email outbox, templates, SMTP"]
     auth["auth.py<br/>Argon2id, sessions, CSRF"]
+    agents["agents/<br/>six assistants, runner, evaluators"]
+    audit["audit.py · observability.py<br/>audit trail, checks, Logfire"]
   end
   subgraph Infrastructure
     sqlstore["sqlstore.py<br/>schema, tx(), outbox enqueue"]
@@ -209,7 +217,8 @@ flowchart LR
     runtime["runtime.py<br/>wiring, bootstrap, demo seed"]
     config["config.py · catalogue.py"]
   end
-  api --> services & placements & matching & profile & notify & auth
+  api --> services & placements & matching & profile & notify & auth & agents & audit
+  agents --> services & placements & matching & audit
   main --> services & placements & matching & profile & notify & auth
   admin -. HTTP .-> api
   services --> sqlstore & notify & mailer
@@ -224,25 +233,29 @@ flowchart LR
 
 | Component | Responsibility | Size (lines) |
 |---|---|---|
-| `web/api.py` | The core actions as typed JSON endpoints, grouped by tag | 626 |
+| `web/api.py` | The core actions as typed JSON endpoints, grouped by tag | 789 |
 | `web/onboarding_api.py` | The onboarding workflows of organisations and projects, email templates and sent emails | 447 |
 | `web/agents_api.py` | The assistants and the audit trail | 316 |
-| `web/schemas.py` | Every request body and response model: the API contract | 540 |
+| `web/schemas.py` | Every request body and response model: the API contract | 736 |
 | `web/main.py` | App factory, CSP, docs mount, health check, audit middleware, the background loop | 160 |
-| `web/pages/` | The HTML pages, one router per area (account, onboarding, organisations, projects, suggestions) | 669 |
-| `web/deps.py`, `web/errors.py` | Session, CSRF-checked forms, rendering; one table of error responses for pages and API | 402 |
-| `services/` | Domain operations and **all authorisation decisions**, one module per area | 2,446 |
+| `web/pages/` | The HTML pages, one router per area (account, onboarding, organisations, projects, suggestions) | 736 |
+| `web/deps.py`, `web/errors.py` | Session, CSRF-checked forms, rendering; one table of error responses for pages and API | 406 |
+| `services/` | Domain operations and **all authorisation decisions**, one module per area | 2,838 |
 | `services/onboarding.py` | Workflows, steps, email templates, a volunteer's run through them | 819 |
 | `services/teams.py` | Standing, the lead side, the lead's automatic team place, ending places, the placement event history | 245 |
-| `placements.py` | Onboarding step 2: candidate, invited by the lead side, team onboarding, on the team; suspension, reopening, reminders and expiry | 752 |
-| `matching.py` | Org access, account status, pending-update withholding, explanations | 293 |
+| `services/engagements.py` | Participation history derived from placements, completing a project, ratings, history sharing | 344 |
+| `placements.py` | Onboarding step 2: candidate, invited by the lead side, team onboarding, on the team; suspension, reopening, reminders and expiry | 755 |
+| `matching.py` | Org access, account status, pending-update withholding, explanations; needed elsewhere, learning opportunities, candidate experience | 441 |
 | `mailer.py` | Placeholder checking and rendering, the email outbox, SMTP delivery with retries | 188 |
-| `graph/projector.py` | Outbox drain, reconcile per entity, backoff, hook into the sweep | 412 |
-| `graph/cypher.py` | The graph schema and all Cypher, with fixed labels and parameter-bound values | 457 |
+| `graph/projector.py` | Outbox drain, reconcile per entity, backoff, hook into the sweep | 511 |
+| `graph/cypher.py` | The graph schema, constraints and indexes, and all Cypher, with fixed labels and parameter-bound values | 774 |
 | `graph/store.py` | Relate connection per unit of work, lock, retry, row cap | 139 |
-| `sqlstore.py` | Schema (27 tables), transactions, outbox enqueue, pruning | 531 |
+| `sqlstore.py` | Schema (33 tables), transactions, outbox enqueue, pruning | 606 |
 | `auth.py` | Argon2id, opaque sessions, CSRF comparison | 152 |
-| `admin/main.py` | Role-based staff console over the API, one function per section | 743 |
+| `admin/main.py` | Role-based staff console over the API, one function per section | 821 |
+| `agents/` | The six assistants, their tools and output validators, the runner (authorise, quota, approval), evaluators and offline suites | 2,502 |
+| `audit.py`, `observability.py` | The audit trail, the role snapshot, usage figures and checks; Logfire configuration, spans and counters | 448 |
+| `runtime.py` | Wiring, bootstrap, the production guards and the demo seed | 474 |
 | `mobile/src/app` | Ionic pages: sign-in, matches, suggestions, profile, opportunities, notifications | n/a |
 
 ---
@@ -258,13 +271,15 @@ flowchart LR
 | Profiles (skills, causes, memberships) | ✔ authoritative | ✔ projected (IDs only) | copy on push |
 | Submissions and revisions | ✔ authoritative | ✔ active projects only | copy on push |
 | Placements and teams | ✔ authoritative | ✔ `ON_TEAM` edges | copy on push |
+| Participation history and ratings | ✔ authoritative, with the notes | ✔ projected (role, outcome, a rating number; no notes or dates) | copy on push |
+| Skill and cause catalogue (the ontology) | ✔ loaded from `data/fixtures/catalogue.json` | ✔ projected (areas, themes, related skills) | copy on push |
 | Onboarding workflows, steps and each volunteer's progress | ✔ authoritative | ✔ projected (steps, `AT_STEP`, `COMPLETED_STEP`) | copy on push |
 | Email templates, queued and sent emails | ✔ | ✘ | ✘ |
 | Notifications | ✔ | ✘ | ✘ |
 | Audit trail, assistant runs | ✔ | ✘ | ✘ |
 | Matching and coverage queries | ✘ | ✔ | parity check only |
 
-### 5.2 Relational model (SQLite, schema version 9)
+### 5.2 Relational model (SQLite, schema version 12)
 
 ```mermaid
 flowchart LR
@@ -280,9 +295,10 @@ flowchart LR
     org_roles["org_roles<br/>org_admin · reviewer · team_coordinator"]
   end
   subgraph Profile["Profile and catalogue"]
-    skills
-    causes
-    profile_skills["profile_skills<br/>has · offers · excludes"]
+    skills["skills<br/>skill_areas · skill_related"]
+    causes["causes<br/>cause_themes"]
+    profile_skills["profile_skills<br/>has · offers · excludes · level"]
+    profile_learning["profile_learning<br/>wants to learn"]
     profile_causes["profile_causes<br/>prefer · exclude"]
   end
   subgraph Projects["Projects"]
@@ -294,6 +310,8 @@ flowchart LR
   subgraph Workflow["Workflow and integration"]
     placements["placements<br/>state · volunteer_said · lead_said<br/>lead_actor_id · ranking"]
     placement_events["placement_events<br/>who did what, and why"]
+    engagements["engagements<br/>role · outcome · readiness"]
+    engagement_skills["engagement_skills<br/>skill · level shown"]
     notifications
     outbox["outbox<br/>kind · entity_id · attempts"]
   end
@@ -310,13 +328,14 @@ flowchart LR
     agent_runs["agent_runs<br/>assistant · status · tokens"]
   end
   users --> sessions & system_roles & vetting_events & memberships & org_roles
-  users --> profile_skills & profile_causes & notifications
+  users --> profile_skills & profile_learning & profile_causes & notifications
   organisations --> memberships & org_roles & submissions
-  skills --> profile_skills & revision_skills
+  skills --> profile_skills & profile_learning & revision_skills & engagement_skills
   causes --> profile_causes & submission_revisions
   submissions --> submission_revisions --> revision_skills
-  submissions --> reviews & placements
-  users --> placements
+  submissions --> reviews & placements & engagements
+  users --> placements & engagements
+  engagements --> engagement_skills
   organisations --> onboarding_workflows & onboarding_steps & email_templates & email_outbox
   onboarding_steps --> onboarding_progress
   email_templates --> onboarding_steps
@@ -328,14 +347,20 @@ Key columns:
 
 - **`users`:** `status` (draft, screening, info_requested, active, declined, suspended),
   `status_version`, `profile_version`, `vetted_by`, `vetted_at`.
-- **`submissions`:** `state`, `current_revision`, `version`, `lead_id` (the author by default).
+- **`submissions`:** `state` (draft, submitted, changes_requested, rejected, approved, published,
+  completed, withdrawn), `current_revision`, `version`, `lead_id` (the author by default).
 - **`placements`:** `state` (eligible, onboarding, team, suspended, declined, lapsed, removed,
-  left), `volunteer_said`,
+  left, completed), `volunteer_said`,
   `lead_said`, `lead_actor_id` (who answered for the lead side), `lead_note`, `invited_at`,
   `reminded_at`, `matched_skills`, `optional_skills`, `preferred`, `version`.
 - **`placement_events`:** one row per change to a placement: `event`, `actor_id` (empty when the
   system did it), `note`.
-- **`outbox`:** `kind`, `entity_id`, `attempts`, `next_attempt_at`, `last_error`, `done_at`.
+- **`engagements`:** one row per spell on a team: `role` (contributor, lead), `started_at`,
+  `ended_at`, `outcome` (completed, left, removed, withdrawn), `readiness` (1 to 4, once rated),
+  `rated_by`, `note_for_volunteer`, `private_note`. Derived from the placements, never written
+  by hand.
+- **`outbox`:** `kind` (catalogue, organisation, volunteer, project, onboarding), `entity_id`,
+  `attempts`, `next_attempt_at`, `last_error`, `done_at`.
 - **`org_roles`:** `role` (reviewer, team_coordinator, org_admin), one row per role held.
 - **`onboarding_workflows`:** one per organisation, plus one per project that has its own
   (`project_id`, empty for the organisation's); `enabled`, `completion_template_id`, `version`.
@@ -350,20 +375,34 @@ Key columns:
 flowchart LR
   O((Organisation)) -- OWNS_PROJECT --> P((Project))
   P -- SERVES_CAUSE --> C((Cause))
+  C -- IN_THEME --> CT((CauseTheme))
   P -- REQUIRES_SKILL --> S((Skill))
   P -- BENEFITS_FROM_SKILL --> S
+  S -- IN_AREA --> SA((SkillArea))
+  SA -- BROADER --> SA
+  S -- RELATED_TO --> S
   V((Volunteer<br/>opaque id)) -- "VOLUNTEERS_WITH<br/>(opted in AND active)" --> O
   V -- "HAS_SKILL / OFFERS_SKILL / EXCLUDES_SKILL" --> S
+  V -- WANTS_TO_LEARN --> S
   V -- "PREFERS_CAUSE / EXCLUDES_CAUSE" --> C
   V -- "ON_TEAM<br/>(invited, said yes, accepted)" --> P
+  V -- HAD_ENGAGEMENT --> E((Engagement))
+  E -- ON_PROJECT --> P
+  E -- DEMONSTRATED --> S
+  V -- SHARES_HISTORY_WITH --> O
   O -- HAS_ONBOARDING_STEP --> T((OnboardingStep))
   P -- HAS_TEAM_STEP --> T
   T -- NEXT_STEP --> T
   V -- "AT_STEP / COMPLETED_STEP" --> T
 ```
 
-The bundled demo graph has **80 nodes and 176 relationships**: 3 organisations,
-5 causes in 3 themes, 15 skills in 16 skill areas, 4 active and 2 completed projects, 10 engagements, 8 onboarding steps and 14 volunteer IDs.
+Nine node labels and 25 relationship types, defined once as `LABELS` and `RELATIONSHIPS` in
+`graph/cypher.py`. Every label has a uniqueness constraint on `id`. [Relate in this
+application](relate.md#4-the-graph-model) describes each one and when it exists.
+
+The bundled demo graph has **145 nodes and 451 relationships**: 3 organisations, 5 causes in 3
+themes, 15 skills in 16 skill areas, 11 active and 5 completed projects, 36 engagements, 10
+onboarding steps and 41 volunteer IDs.
 
 ### 5.4 Matching rules (implemented in Cypher)
 
@@ -382,6 +421,12 @@ the cap raises `GraphTruncated` rather than silently returning partial results. 
 the query's `LIMIT` itself, so no caller can ask for fewer rows and mistake them for all of them.
 The placement sweep reads one project or one volunteer at a time, so the cap applies to each of
 those and not to an organisation as a whole.
+
+The ontology adds answers beside these rules without changing them. `CLOSE_CANDIDATES` lists
+volunteers who lack a required skill but offer a related one or one in the same area; close
+never means eligible. `NEEDED_ELSEWHERE` tells a volunteer which organisations they have not
+joined need a skill they offer, and `LEARNING_OPPORTUNITIES` which projects use a skill they
+want to learn.
 
 ---
 
@@ -407,10 +452,10 @@ those and not to an organisation as a whole.
 | **System admin** | All organisations | Another admin, or the seed | Everything: users, roles, organisations, projection health, the graph, emails |
 | **Moderator** | System | System admin | Vet volunteers: approve, request info, decline, suspend, reinstate (never themselves) |
 | **Org admin** | Their organisation | System admin | Everything the reviewer and the team coordinator can do, plus: list and remove volunteers, edit the organisation's onboarding workflow and email templates, confirm its steps |
-| **Reviewer** | Their organisation | System admin | Review suggestions, withdraw active projects |
+| **Reviewer** | Their organisation | System admin | Review suggestions, see coverage, withdraw active projects |
 | **Team coordinator** | Their organisation | System admin | Assign project leads; everything a project lead can do, for any of its projects; list its volunteers (to choose a lead). No reviewing, and no removing volunteers from the organisation |
-| **Project lead** | One project | Author by default; reassigned by a team coordinator or org admin | Invite or pass over candidates from the ranked list, reopen closed placements, run the project's team onboarding, accept, suspend, reinstate and remove team members. On their own team automatically |
-| **Volunteer** | Self | Signup | Edit profile, join organisations, suggest projects, answer offers, leave teams |
+| **Project lead** | One project | Author by default; reassigned by a team coordinator or org admin | Invite or pass over candidates from the ranked list, reopen closed placements, run the project's team onboarding, accept, suspend, reinstate and remove team members, mark the project completed and rate each engagement. On their own team automatically |
+| **Volunteer** | Self | Signup | Edit profile, join organisations, suggest projects, answer invitations, leave teams, switch history sharing on or off per organisation |
 
 Signup never grants a role. Authorisation is resolved by `services.org_access`, which returns an
 `Access` record (volunteer, reviewer, team_coordinator, org_admin, system_admin), and enforced by
@@ -429,6 +474,7 @@ with a plain-language reason. A project, submission or placement the user can't 
 | Assign a project lead | | | | own org | own org | | ✔ |
 | Invite or pass over a candidate; accept, suspend, reinstate or remove a team member | | own project | | own org | own org | | ✔ |
 | Edit a project's team onboarding, confirm its steps | | own project | | own org | own org | | ✔ |
+| Mark a project completed; rate an ended engagement (never one's own) | | own project | | own org | own org | | ✔ |
 | List organisation volunteers | | | | own org | own org | | ✔ |
 | Remove a volunteer from the organisation | | | | | own org | | ✔ |
 | Edit the organisation's onboarding workflow and email templates | | | | | own org | | ✔ |
@@ -541,6 +587,7 @@ stateDiagram-v2
   team --> removed: lead side removes (with reason) · suspended from the network · removed from the organisation
   onboarding --> removed: lead side removes
   suspended --> removed: lead side removes
+  team --> completed: lead side marks the project completed
   declined --> lapsed: lead side reopens
   left --> lapsed: lead side reopens
   removed --> lapsed: lead side reopens
@@ -605,6 +652,7 @@ stateDiagram-v2
   approved --> published: projector confirms revision in Relate
   approved --> withdrawn: reviewer / org admin withdraws
   published --> withdrawn: reviewer / org admin withdraws
+  published --> completed: lead side marks it completed
 ```
 
 | State (DB) | Label shown | Who sees it | Visible for matching |
@@ -615,6 +663,7 @@ stateDiagram-v2
 | `rejected` | Rejected | author + reviewers | ✘ |
 | `approved` | Approved (activating…) | author + reviewers | ✘ (until projected) |
 | `published` | **Active** | the organisation | ✔ |
+| `completed` | Completed | the organisation, as history | ✘ (stays in the graph with `status = 'completed'`; every matching read asks for `'published'`) |
 | `withdrawn` | Withdrawn | author + reviewers | ✘ (projection removes it; placements end) |
 
 **The process, step by step:**
@@ -642,6 +691,8 @@ stateDiagram-v2
    the state is `published` and the project can be matched.
 7. **Withdrawal.** A reviewer or org admin can withdraw an approved or published project; it
    leaves the graph and its placements end.
+8. **Completion.** The lead side marks a published project completed. It stops matching, its
+   team's engagements end as completed, and it stays in the graph as history (7.11).
 
 ```mermaid
 sequenceDiagram
@@ -686,7 +737,7 @@ checks the caller's role. With no `AGENT_MODEL` they are switched off and nothin
 | `project-scoping` | an active member of the organisation | catalogue, the organisation's active projects, own suggestions | a private draft |
 | `project-review` | the organisation's reviewers | the suggestion and its review history, active projects | nothing |
 | `match-shortlist` | the project's lead side | the project, its team, the graph's ranked candidates | an invitation |
-| `match-explainer` | a volunteer, own matches | own matches and exclusions | nothing |
+| `match-explainer` | a volunteer, own matches | own matches and exclusions; where else a skill they offer is needed | nothing |
 | `audit` | system admins | role holders, usage figures, checks, audit events | nothing |
 
 ```mermaid
@@ -789,6 +840,38 @@ or by the other side, and each optionally announced by an email.
   reads them there. Templates and addresses stay in SQLite.
 - A workflow does not change who is matched: the matching query is unchanged.
 
+### 7.11 Participation history, ratings and learning goals
+
+- **Engagements.** Each spell of a volunteer on a team is an `engagements` row, derived from the
+  placements whenever the project is projected (`services.engagements.sync`), so the history
+  cannot disagree with who was on the team. In Relate it is an `Engagement` node between the
+  volunteer and the project.
+- **Completion.** The lead side marks a published project completed
+  (`POST /orgs/{org}/projects/{sid}/complete`). Its open engagements end with the outcome
+  `completed`; an engagement can also end as `left`, `removed` or `withdrawn`.
+- **Ratings.** The lead side rates an ended engagement on a four-level scale (needs support,
+  works independently, can guide others, could lead a project) and can record the skills it saw
+  demonstrated. Nobody rates their own work. The volunteer sees the rating, who gave it and the
+  note written for them; a private note stays in SQLite.
+- **Sharing.** An organisation always has its own record. A summary of work elsewhere (counts
+  and the best rating, never which organisation or project) reaches another organisation only
+  through `SHARES_HISTORY_WITH`, which the volunteer switches on per organisation. It is off by
+  default. `CANDIDATE_EXPERIENCE` shows the result beside a candidate as *Done this before*.
+- **Skill levels and learning goals.** A volunteer can say how far they can go with a skill they
+  have (`HAS_SKILL.level`, the same scale) and tick skills they want to learn
+  (`WANTS_TO_LEARN`). Neither affects eligibility. `LEARNING_OPPORTUNITIES` lists projects that
+  use a skill they want to learn, with how many people on the team could guide it.
+
+### 7.12 The demo seed
+
+`runtime.seed_demo` loads the people, organisations and suggestions of
+`data/fixtures/demo.json`, then plays the rest of the fixture through the application's own
+services: invitations and answers, team onboarding, suspensions, removals, revisions,
+withdrawals, departures and vetting decisions. The demo therefore starts with every state the
+application can reach, each with the events, notifications and history it would really have.
+`tests/test_seed_states.py` compares the seeded states with the values the schema's `CHECK`
+constraints allow. The [demo guide](demo-guide.md) lists who is in which state.
+
 ---
 
 ## 8. API surface
@@ -800,9 +883,9 @@ graph busy or assistants not configured, 429 assistant quota used, 502 assistant
 | Tag | Endpoints |
 |---|---|
 | **auth** | `POST /auth/signup` · `POST /session` · `DELETE /session` |
-| **me** | `GET /me` · `PUT /me/active-org` · `GET/PUT /profile` · `POST /me/vetting` · `GET /notifications` · `POST /notifications/{id}/read` · `POST /notifications/read-all` |
+| **me** | `GET /me` · `PUT /me/active-org` · `GET/PUT /profile` · `POST /me/vetting` · `GET /me/history` · `GET /me/learning` · `GET /me/needed` · `PUT /orgs/{org}/history-sharing` · `GET /notifications` · `POST /notifications/{id}/read` · `POST /notifications/read-all` |
 | **organisations** | `GET /orgs` · `PUT/DELETE /orgs/{org}/membership` · `GET /orgs/{org}/matches` · `GET /orgs/{org}/projects` · `GET /orgs/{org}/coverage` · `GET /orgs/{org}/volunteers` · `POST /orgs/{org}/volunteers/{uid}/remove` |
-| **projects** | `GET/POST /submissions` · `POST /submissions/drafts` · `PUT /submissions/{sid}/draft` · `POST /submissions/{sid}/submit` · `GET/DELETE /submissions/{sid}` · `POST /submissions/{sid}/revisions` · `GET /orgs/{org}/submissions` · `POST /orgs/{org}/submissions/{sid}/decision` · `POST /orgs/{org}/projects/{sid}/withdraw` · `PUT /orgs/{org}/projects/{sid}/lead` |
+| **projects** | `GET/POST /submissions` · `POST /submissions/drafts` · `PUT /submissions/{sid}/draft` · `POST /submissions/{sid}/submit` · `GET/DELETE /submissions/{sid}` · `POST /submissions/{sid}/revisions` · `GET /orgs/{org}/submissions` · `POST /orgs/{org}/submissions/{sid}/decision` · `POST /orgs/{org}/projects/{sid}/withdraw` · `PUT /orgs/{org}/projects/{sid}/lead` · `POST /orgs/{org}/projects/{sid}/complete` · `GET /orgs/{org}/history` · `POST /engagements/{eid}/rating` |
 | **placements** | `GET /placements` · `POST /placements/{pid}/answer` · `POST /placements/{pid}/leave` · `GET /projects/{pid}/placements` · `POST /projects/{pid}/placements/{vid}/answer` · `POST .../{vid}/reopen` · `POST .../{vid}/accept` · `POST .../{vid}/suspend` · `POST .../{vid}/reinstate` · `POST .../{vid}/remove` |
 | **moderation** | `GET /moderation/volunteers` · `GET /moderation/volunteers/{uid}` · `POST /moderation/volunteers/{uid}/decision` |
 | **onboarding** | `GET /me/onboarding` · `POST /orgs/{org}/onboarding/steps/{step}/complete` · `GET/PUT /orgs/{org}/onboarding` · `POST /orgs/{org}/onboarding/steps` · `PUT/DELETE /orgs/{org}/onboarding/steps/{step}` · `POST .../steps/{step}/move` · `POST /orgs/{org}/onboarding/templates` · `PUT/DELETE .../templates/{template}` · `POST .../templates/preview` · `POST .../templates/{template}/test` · `GET /orgs/{org}/onboarding/volunteers` · `POST .../volunteers/{uid}/steps/{step}/complete` · `GET /orgs/{org}/onboarding/emails`; and the same steps and volunteers routes for a project's team onboarding under `/orgs/{org}/projects/{pid}/onboarding` |
@@ -810,7 +893,8 @@ graph busy or assistants not configured, 429 assistant quota used, 502 assistant
 | **audit** | `GET /admin/audit/events` · `GET /admin/audit/rbac` · `GET /admin/audit/usage` · `GET /admin/audit/checks` |
 | **admin** | `GET /admin/users` · `PUT/DELETE /admin/users/{uid}/system-roles/{role}` · `PUT/DELETE /admin/orgs/{org}/roles/{uid}/{role}` · `POST /admin/orgs` · `GET /admin/projection` · `POST /admin/projection/replay` · `GET /admin/graph` · `GET /admin/graph/view` |
 
-All paths are prefixed with `/api/v1`.
+All paths are prefixed with `/api/v1`. There are 100 endpoints; [the API, assistants and
+audit](api.md) has examples and the error codes in full.
 
 ### Client coverage
 
@@ -820,14 +904,17 @@ All paths are prefixed with `/api/v1`.
 | Profile: onboarding card, skills by type, causes, active and past projects | ✔ | ✔ | |
 | Matches and coverage | ✔ | ✔ | coverage |
 | Suggest and revise projects | ✔ | ✔ | |
-| Opportunities (answer offers, leave teams) | ✔ | ✔ | |
+| Opportunities (answer invitations, leave teams) | ✔ | ✔ | |
 | Notifications | ✔ | ✔ | |
 | Review queue, candidates and team, volunteers | ✔ | | ✔ |
 | Own onboarding steps | ✔ | | |
+| Where you are needed, where you could learn, own history and ratings | ✔ | | |
+| Completed projects, rating an engagement | ✔ | | |
 | Project team onboarding (steps, accept, suspend) | ✔ | | ✔ (org admins) |
 | Organisation onboarding workflow, email templates, sent emails | | | ✔ |
 | Volunteer screening | | | ✔ |
-| Users, roles, organisations, projection, graph | | | ✔ |
+| Users, roles, organisations, projection, the graph drawn | | | ✔ |
+| Audit trail, role holders, usage, checks; the audit assistant | | | ✔ |
 
 The web and mobile profile pages share one structure from `profile_view.overview`: an
 onboarding card, then accordions for Skills (with sub-accordions per skill type), Causes,
@@ -861,6 +948,8 @@ A package with one module per area. Callers import every name from the package i
 - **`onboarding.py`:** `get_workflow`, `update_workflow`, `add_step`, `update_step`, `move_step`,
   `delete_step`, `save_template`, `delete_template`, `preview_template`, `send_test`,
   `sent_emails`, `start`, `cancel`, `complete_step`, `my_onboarding`, `org_progress`.
+- **`engagements.py`:** `sync`, `complete_project`, `rate`, `my_history`, `project_history`,
+  `set_share_history`.
 
 ### `placements.py`
 `sweep` (Relate matches to placements; given a `Scope`, only the volunteers and projects that
@@ -869,8 +958,9 @@ changed), `volunteer_respond`, `lead_respond`, `reopen`, `chase` (reminders and 
 `lead_side`.
 
 ### `matching.py`
-`volunteer_matches`, `project_coverage`, `browse`, `project`, plus helpers that check for pending updates
-and build explanations.
+`volunteer_matches`, `project_coverage`, `browse`, `project`, `needed_elsewhere`,
+`learning_opportunities`, `experience`, plus helpers that check for pending updates and build
+explanations.
 
 ### `notify.py`
 `notify`, `notify_org_admins`, `notify_vetters`, `list_for`, `unread_count`, `mark_read`.
@@ -887,14 +977,16 @@ and build explanations.
 - **`projector.py`:** `Projector.drain()`, `.status()`, the `on_projected` hook (told what
   changed), `pending_for`.
 - **`cypher.py`:** `MATCH_CANDIDATES`, `COVERAGE_GAPS`, `EXCLUDED_FOR_VOLUNTEER`,
-  `OPTIONAL_SKILLS_EXCLUDED`, `BROWSE_PROJECTS`, `TEAM_COVERAGE`, `INSPECT`, the relationship schema
-  (`RELATIONSHIPS`) and the reconcile statements generated from it.
+  `OPTIONAL_SKILLS_EXCLUDED`, `BROWSE_PROJECTS`, `TEAM_COVERAGE`, `CLOSE_CANDIDATES`,
+  `NEEDED_ELSEWHERE`, `LEARNING_OPPORTUNITIES`, `CANDIDATE_EXPERIENCE`, `FIND_SKILLS`,
+  `ONBOARDING_FOR_VOLUNTEER`, `INSPECT`, the schema (`LABELS`, `RELATIONSHIPS`, `CONSTRAINTS`,
+  `INDEXES`) and the reconcile statements generated from it.
 - **`aura.py`:** `push` (scoped to `dvn-demo-v1`) and `parity`.
 
 ### `runtime.py` and `cli.py`
-- **`runtime.py`:** `build_runtime`, `bootstrap`, `seed_catalogue`, `seed_demo` (which forms the
-  team through the real accept flow), `reset_demo`.
-- **`cli.py` commands:** `reset`, `bundle`, `inspect`, `matches`, `status`, `drain`,
+- **`runtime.py`:** `build_runtime`, `bootstrap`, `seed_catalogue`, `seed_demo` (which plays the
+  fixture through the application's own services; see 7.12), `chase_invitations`, `reset_demo`.
+- **`cli.py` commands:** `reset`, `bundle`, `inspect`, `schema`, `matches`, `status`, `drain`,
   `grant-reviewer`, `openapi`, `brand`, `about`, `contributors`, `aura-push`, `aura-parity`,
   `evals`, `audit`.
 
@@ -931,10 +1023,12 @@ flowchart LR
 | Path | Commands |
 |---|---|
 | **Clean start with uv** | `uv sync --locked` → `uv run task reset` → `uv run task web` (+ `uv run task admin`) |
-| **Clean start with Compose** | `docker compose up --build` (ports configurable with `WEB_PORT`, `ADMIN_PORT`, `MOBILE_PORT`, `DOCS_PORT`) |
+| **Clean start with Compose** | `docker compose up -d --build --wait` (ports configurable with `WEB_PORT`, `ADMIN_PORT`, `MOBILE_PORT`, `DOCS_PORT`, `MAIL_PORT`) |
+| **External access** | `docker compose --profile tunnel up -d --build --wait` adds a Cloudflare Tunnel connector (`CLOUDFLARE_TUNNEL_TOKEN`); everything else binds to `127.0.0.1` |
 | **Reset demo** | `uv run task reset` or `docker compose down -v` |
 | **Inspect graph** | `uv run task inspect`, `relate ...` on `var/graph.rl`; see [Relate in this application](relate.md) |
 | **Projection health** | `python -m app.cli status` / `drain`, or the console's *System* section |
+| **Access and usage checks** | `python -m app.cli audit`, or the console's *Audit* section |
 | **AuraDB** | `python -m app.cli aura-push` then `aura-parity` (needs `AURA_*` credentials) |
 
 **Configuration** (env or `.env`): `DATA_DIR`, `ORG_NAMES`, `SESSION_TTL_HOURS`, `SIGNUP_ENABLED`,
@@ -943,7 +1037,7 @@ flowchart LR
 `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS`, `EMAIL_FROM`, `PUBLIC_URL`, `AURA_URI` / `AURA_USERNAME` / `AURA_PASSWORD` / `AURA_DATABASE`, `APP_ENV`; for the assistants `AGENT_MODEL`, `AGENT_FALLBACK_MODEL`, `ANTHROPIC_API_KEY`, `AGENT_REQUEST_LIMIT`, `AGENT_TOOL_CALLS_LIMIT`, `AGENT_TOTAL_TOKENS_LIMIT`, `AGENT_TIMEOUT_SECONDS`, `AGENT_DAILY_RUNS`; and `LOGFIRE_TOKEN`, `LOGFIRE_INCLUDE_CONTENT`, `AUDIT_RETENTION_DAYS`. [Tooling](tooling.md) gives the
 default and meaning of each.
 
-**Schema changes:** `PRAGMA user_version` must equal `SCHEMA_VERSION` (9), or the app stops with
+**Schema changes:** `PRAGMA user_version` must equal `SCHEMA_VERSION` (12), or the app stops with
 a `SchemaOutdated` message pointing to the reset commands. The demo data is disposable, so there
 are no migrations.
 
@@ -953,13 +1047,14 @@ are no migrations.
 
 | Check | Result |
 |---|---|
-| `ruff check` / `ruff format --check` | Clean, 119 files |
-| `pytest` | 365 tests: 363 run locally, 2 gated (AuraDB without credentials; Compose). The last recorded full run is in the verification record |
+| `ruff check` / `ruff format --check` | Clean, 133 files (Python, and the Python blocks in Markdown) |
+| `pytest` | 435 tests: 433 run locally, 2 gated (AuraDB without credentials; Compose). 96% line coverage. The last recorded full run is in the verification record |
+| Demo seed | 5 tests that every account, suggestion, placement and onboarding state the schema allows is seeded (`tests/test_seed_states.py`) |
 | RBAC and onboarding suite | 15 tests (`tests/test_rbac_onboarding.py`) |
 | Relate persistence | Write, close, reopen and assert (`tests/test_relate_store.py`) |
 | Mobile | Lint OK, **39 tests**, production build OK |
-| Admin console | 18 tests as system admin, moderator, org admin and volunteer: correct sections, decisions recorded, errors shown |
-| Compose | Built and smoke-tested on alternate ports; `/api/docs` returns 200 |
+| Admin console | 21 tests as system admin, moderator, org admin and volunteer: correct sections, decisions recorded, errors shown |
+| Compose | Built and smoke-tested on alternate ports; `/api/docs` returns 200. The last recorded run predates the `mail` and `tunnel` services |
 | Lockfile | `uv lock --check` OK |
 | AuraDB | **Not verified**: no credentials available |
 

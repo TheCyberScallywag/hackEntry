@@ -1,7 +1,8 @@
 # Tooling
 
 Every tool this repository uses: what it is for here, where it is configured and how to run it.
-Versions are the ones locked in `uv.lock` and `mobile/package-lock.json` in November 2026.
+Versions are the ones locked in `uv.lock` and `mobile/package-lock.json` at the end of November
+2026.
 
 ## 1. What you need to install
 
@@ -25,6 +26,7 @@ Tasks are defined in `pyproject.toml` under `[tool.taskipy.tasks]` and run with
 | `reset` | Deletes `var/` stores and reseeds the disposable demo |
 | `bundle` | Rebuilds the committed `data/demo.rl` from `data/fixtures` |
 | `sync` | Writes the mobile and docs copies of `brand/` (theme, images, names); the tests fail while one is stale |
+| `contributors` | Refreshes `brand/docs/contributors.json` (the About page's list) from the repository's GitHub contributors |
 | `inspect` | Runs the sample graph inspection query on the bundled store |
 | `lint` | `ruff check` and `ruff format --check` |
 | `format` | `ruff format` and `ruff check --fix` |
@@ -32,7 +34,8 @@ Tasks are defined in `pyproject.toml` under `[tool.taskipy.tasks]` and run with
 | `changelog_preview` | Prints the unreleased changelog section from the commit messages |
 | `changelog` | Regenerates `CHANGELOG.md` with git-cliff (replaces the file) |
 | `test` | `pytest`, with coverage |
-| `up` / `down` | Builds and starts, or stops and removes, the Compose stack |
+| `up` / `down` | Builds and starts, or stops and removes, the Compose stack (`down` also drops its volume) |
+| `tunnel` | Starts the stack plus the Cloudflare Tunnel connector (needs `CLOUDFLARE_TUNNEL_TOKEN` in `.env`) |
 | `docs` | Builds the docs portal and the reference manual into `docs/_build/site` |
 | `docs_serve` | Builds the docs and serves them on http://localhost:8200 |
 | `docs_live` / `docs_live_manual` | Live-reloads the portal (:8201) or the manual (:8202) while writing |
@@ -44,13 +47,14 @@ The application's own command line is `python -m app.cli <command>`:
 | `reset --demo` | Wipes the runtime stores and reseeds the demo |
 | `bundle [--out PATH]` | Rebuilds the bundled graph |
 | `inspect [--store PATH] [--json]` | Organisation → project → cause → skill → eligible volunteers |
+| `schema [--store PATH]` | The constraints and indexes declared on the graph |
 | `matches --org KEY [--store PATH]` | Ranked candidates for one organisation, straight from Relate |
 | `status` | The projection outbox: pending, failing, and the items |
 | `drain` | Projects every pending item now; exits 1 if any failed |
 | `grant-reviewer --email E --org KEY` | Gives an existing account the reviewer role. The other roles (org admin, team coordinator, system roles) are granted by a system admin through the API or the console |
 | `openapi [--out PATH]` | Writes the JSON API's OpenAPI document |
-| `evals [--agent NAME] [--judge]` | Runs the assistants' offline evaluation suites against a copy of the demo |
-| `audit` | Prints the automatic access and usage checks |
+| `evals [--agent NAME] [--judge]` | Runs the assistants' offline evaluation suites against a copy of the demo; needs `AGENT_MODEL` |
+| `audit` | Prints the automatic access and usage checks; exits 1 if any is high |
 | `brand [--check]`, `about --out PATH`, `contributors --repo OWNER/NAME` | Write the mobile and docs copies of `brand/`, the docs about page, and the contributors list |
 | `aura-push` / `aura-parity` | The optional AuraDB push and match-parity check |
 
@@ -80,6 +84,10 @@ images use them as their entry point.
 | Jinja2 | 3.1 | Server-rendered pages; no client JavaScript | `src/app/web/templates/` |
 | python-multipart | 0.0.33 | Form parsing | — |
 | argon2-cffi | 25.1 | Argon2id password hashing | `src/app/auth.py` |
+| Pydantic AI (`pydantic-ai-slim[anthropic]`), pydantic-graph | 2.71 | The six assistants, and the audit assistant's pipeline. Off until `AGENT_MODEL` is set | `src/app/agents/` |
+| pydantic-evals | 2.71 | Evaluators on every live assistant run, and the offline suites (`app.cli evals`) | `src/app/agents/evaluators.py`, `evals.py` |
+| Pydantic Logfire | 6.0 | Traces, counters and evaluation results. Sent only when `LOGFIRE_TOKEN` is set | `src/app/observability.py`, `[tool.logfire]` |
+| `smtplib` | Bundled with Python | Sends the queued onboarding emails | `src/app/mailer.py` |
 | Streamlit | 1.67 | The admin console, a client of the JSON API | `src/app/admin/main.py`, `admin` extra |
 | httpx | 0.28 | The admin console's HTTP client; the test client | `admin` extra, dev group |
 | pandas | 3.1 | Tables in the admin console (installed with Streamlit) | `admin` extra |
@@ -105,8 +113,8 @@ Mobile scripts, run in `mobile/`: `npm start` (dev server with an API proxy), `n
 
 | Tool | Version | Use here | Where |
 |---|---|---|---|
-| pytest | 9.2 | 365 backend tests against temporary SQLite databases and real Relate stores | `tests/`, `[tool.pytest.ini_options]` |
-| pytest-cov / coverage | 7.1 / 7.17 | Line coverage on every run (95%) | `addopts` in `pyproject.toml` |
+| pytest | 9.2 | 435 backend tests against temporary SQLite databases and real Relate stores | `tests/`, `[tool.pytest.ini_options]` |
+| pytest-cov / coverage | 7.1 / 7.17 | Line coverage on every run (96%) | `addopts` in `pyproject.toml` |
 | Ruff | 0.17 | Lint and format, line length 100; rule sets E, F, I, B, UP, SIM, S, TD | `[tool.ruff]` |
 | pre-commit | 4.7 | Runs the hooks below on commit, on the commit message and on push | `.pre-commit-config.yaml` |
 
@@ -152,11 +160,15 @@ Optional Python dependencies are grouped so each environment installs only what 
 | `dvn/admin` | `docker/Dockerfile` with `EXTRAS="--extra admin"` | The Streamlit console | 8501 |
 | `dvn/mobile` | `docker/mobile.Dockerfile` | nginx serving the built Ionic app. The build runs the mobile lint and tests first. | 8100 |
 | `dvn/docs` | `docker/docs.Dockerfile` | nginx serving the portal and the manual. The build fails on any docs warning. | 8200 |
+| `axllent/mailpit` (service `mail`) | Pulled, not built | An SMTP server that catches every onboarding email and delivers none; its inbox is a web page | 8025 |
+| `cloudflare/cloudflared` (service `tunnel`) | Pulled, not built | A Cloudflare Tunnel connector. Opt-in: it starts only with `--profile tunnel` | — |
 
-`docker-compose.yml` starts all four. The web and admin services share one named volume,
-`dvn-data`, holding the SQLite database and the writable Relate store. Host ports can be changed
-with `WEB_PORT`, `ADMIN_PORT`, `MOBILE_PORT` and `DOCS_PORT`. Base images: `python:3.14-slim`,
-`node:24-alpine`, `nginxinc/nginx-unprivileged`, with uv copied from `ghcr.io/astral-sh/uv`.
+`docker-compose.yml` starts the first five; `uv run task tunnel` adds the sixth. The web and
+admin services share one named volume, `dvn-data`, holding the SQLite database and the writable
+Relate store. Every published port binds to `127.0.0.1`, and host ports can be changed with
+`WEB_PORT`, `ADMIN_PORT`, `MOBILE_PORT`, `DOCS_PORT` and `MAIL_PORT`. Base images:
+`python:3.14-slim`, `node:24-alpine`, `nginxinc/nginx-unprivileged`, with uv copied from
+`ghcr.io/astral-sh/uv`.
 
 ## 9. Documentation
 
@@ -176,7 +188,8 @@ One set of Markdown pages in `docs/content` is built twice.
 Both builds treat warnings as errors. The home and about pages and the brand images are copied
 from `brand/` by the docs tasks, so `docs/content/index.md` and `about.md` are not committed. A
 new page must be added in two places: `nav` in `docs/zensical.toml` and a `toctree` in
-`docs/content/manual.md`.
+`docs/content/manual.md`. Both group the pages the same way: *Guide* (using the application),
+*Design* (how it is built) and *Submission* (the hackathon materials).
 
 ## 10. Continuous integration and repository automation
 
@@ -216,6 +229,9 @@ Settings come from environment variables or a local `.env` file (`src/app/config
 | `LOGFIRE_TOKEN`, `LOGFIRE_INCLUDE_CONTENT`, `AUDIT_RETENTION_DAYS` | empty, on outside production, `400` | Where traces go, whether prompts and model output are on them, and how long audit rows are kept |
 | `AURA_URI`, `AURA_USERNAME`, `AURA_PASSWORD`, `AURA_DATABASE` | empty, `neo4j`, empty, `neo4j` | The optional development AuraDB instance |
 | `HOST`, `PORT`, `ADMIN_PORT`, `SERVICE` | `127.0.0.1`, `8080`, `8501`, — | Read by `app.serve` |
+| `WEB_PORT`, `ADMIN_PORT`, `MOBILE_PORT`, `DOCS_PORT`, `MAIL_PORT` | `8080`, `8501`, `8100`, `8200`, `8025` | Read by `docker-compose.yml` only: the host ports the stack publishes |
+| `CLOUDFLARE_TUNNEL_TOKEN` | empty | Read by `docker-compose.yml` only: the token for the opt-in `tunnel` service |
+| `GITHUB_TOKEN` | unset | Optional, for `app.cli contributors`: raises GitHub's rate limit |
 
 ## 12. Brand and editor
 

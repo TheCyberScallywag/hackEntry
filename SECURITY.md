@@ -10,12 +10,20 @@ you want it.
 
 ## Supported versions
 
-Fixes go into `main` and the next release. Projects built from the template pull them in as
-described in [Upgrading](docs/content/handbook/upgrade.md).
+This is a hackathon entry with no releases. Fixes go into `main`.
 
 ## What is not a vulnerability
 
-The template's **mock sign-on** is a demo: one shared password, accounts in a committed file.
-That it is weak is documented, and the API refuses to run it in production unless told to
-(see [Sign-on](docs/content/handbook/sign-on.md)). The committed `.env.test` holds throwaway
-values on purpose. Reports about either are welcome as ordinary issues.
+- **The demo accounts.** Every seeded account shares one published password
+  (`demo-password-1`). They exist only in the disposable demo: `APP_ENV=production` disables the
+  seed and refuses to start on a database that holds them. Do not expose a demo instance to the
+  internet without something in front of it, such as a Cloudflare Access policy.
+- **The demo data.** Every person, project and account in the fixtures is fictional.
+- **No lock-out on sign-in.** Failed sign-ins are audited and a burst of them is reported as an
+  audit check, but there is no rate limit yet. This is a known limitation, listed in the
+  architecture page.
+
+Reports about any of these are welcome as ordinary issues.
+
+How the application protects accounts, tenants and personal data is described in
+[docs/content/project/security.md](docs/content/project/security.md).

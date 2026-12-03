@@ -24,7 +24,10 @@ def test_schema_command_lists_the_constraints_and_indexes(capsys):
 def test_matches_command(capsys):
     assert cli.main(["matches", "--org", "datakind-uk", "--store", str(BUNDLED_GRAPH)]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert [line.split("|")[1].strip() for line in lines[2:]] == ["Dev", "Asha", "Cerys"]
+    rows = [[cell.strip() for cell in line.split("|")] for line in lines[2:]]
+    food_bank = [row[1] for row in rows if row[0] == "Food Bank Demand Dashboard"]
+    assert food_bank == ["Dev", "Asha", "Cerys"]  # ranked within the project
+    assert len({row[0] for row in rows}) == 3  # each of DataKind UK's active projects
 
 
 def test_demo_seed_is_refused_in_production(tmp_path):

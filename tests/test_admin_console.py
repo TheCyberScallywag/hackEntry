@@ -326,8 +326,8 @@ def test_system_tab_shows_projection_and_graph_and_replays(console):
     metrics = [args for name, args in st.drawn if name == "metric"]
     assert metrics[-2:] == [("Pending graph updates", 0), ("Failing (3+ attempts)", 0)]
     tables = [args[0] for name, args in st.drawn if name == "dataframe"]
-    assert {"label": "Volunteer", "nodes": 14} in tables[-3]
-    assert {"type": "ON_TEAM", "relationships": 5} in tables[-2]
+    assert {"label": "Volunteer", "nodes": 41} in tables[-3]
+    assert {"type": "ON_TEAM", "relationships": 17} in tables[-2]
     assert any(row["eligible_volunteers"] == "coverage gap" for row in tables[-1])
     st.clicked = {"Replay outbox now"}
     assert run() is True and st.session_state["flash"] == ("success", "Replay: done")
@@ -350,9 +350,9 @@ def test_graph_tab_draws_the_model_and_the_nodes(console):
     model = _payload(page)
     assert model["mode"] == "model" and set(model["theme"]) == {"light", "dark"}
     kinds = {n["caption"]: n["size"] for n in model["nodes"]}
-    assert kinds["Volunteer"] == 14 and kinds["Organisation"] == 3
+    assert kinds["Volunteer"] == 41 and kinds["Organisation"] == 3
     assert {"source": "Organisation", "target": "Project", "type": "OWNS_PROJECT",
-            "props": {"relationships": 6}} in model["edges"]  # fmt: skip
+            "props": {"relationships": 16}} in model["edges"]  # fmt: skip
     tables = [args[0] for name, args in st.drawn if name == "dataframe"]
     assert {"source": "Skill", "type": "RELATED_TO", "target": "Skill", "relationships": 9} in (
         tables[-1]
@@ -362,7 +362,7 @@ def test_graph_tab_draws_the_model_and_the_nodes(console):
     assert run() is False and st.text("error") == ""
     (page,) = [args[0] for name, args in st.drawn if name == "iframe"]
     graph = _payload(page)
-    assert graph["mode"] == "nodes" and len(graph["nodes"]) == 80 and len(graph["edges"]) == 176
+    assert graph["mode"] == "nodes" and len(graph["nodes"]) == 145 and len(graph["edges"]) == 451
     asha = next(n for n in graph["nodes"] if n["caption"] == "Asha")
     assert asha["label"] == "Volunteer" and asha["props"] == {"id": USERS["asha"]}
     assert "@" not in page.split('id="payload"')[1].split("</script>")[0]  # names, no addresses
@@ -382,7 +382,7 @@ def test_graph_tab_draws_the_model_and_the_nodes(console):
 
 def test_graph_tab_asks_for_fewer_kinds_when_the_graph_is_too_large(console, web: Web):
     _admin, st, run = console
-    web.rt.graph.max_rows = 100  # the demo graph has 176 relationships
+    web.rt.graph.max_rows = 100  # the demo graph has 451 relationships
     sign_in(console, "sam", "Graph")
     st.choices = {"Show": "Nodes"}
     assert run() is False and st.text("error") == ""
@@ -609,7 +609,9 @@ def test_onboarding_section_edits_a_projects_team_onboarding(console, web: Web):
     admin, st, run = console
     base = f"/orgs/{DK}/projects/{FOOD_BANK}/onboarding"
     sign_in(console, "rhiannon", "Onboarding")
-    st.choices = {"Workflow for": TEAM_SCOPE}
+    # DataKind UK has several active projects: this is about the food bank's.
+    pick = {"Project": lambda live: next(s for s in live if s["id"] == FOOD_BANK)}
+    st.choices = pick | {"Workflow for": TEAM_SCOPE}
     assert run() is False and st.text("error") == ""
     assert admin.calls == [("GET", "/me"), ("GET", f"/orgs/{DK}/submissions"), ("GET", base)]
     steps = next(args[0] for name, args in st.drawn if name == "dataframe")
@@ -625,7 +627,7 @@ def test_onboarding_section_edits_a_projects_team_onboarding(console, web: Web):
     assert run() is True and st.session_state["flash"] == ("success", "Workflow: done")
     rhiannon = as_(web, "rhiannon")
     assert rhiannon.get(base).json()["enabled"] is True
-    st.choices = {"Workflow for": TEAM_SCOPE, "Completed by": "lead"}
+    st.choices = pick | {"Workflow for": TEAM_SCOPE, "Completed by": "lead"}
     st.typed = {"Title": "Agree a first task"}
     st.clicked = {"Add step"}
     assert run() is True and st.session_state["flash"] == ("success", "Step: done")
@@ -639,7 +641,7 @@ def test_onboarding_section_edits_a_projects_team_onboarding(console, web: Web):
     as_(web, "dev").post(
         f"/placements/{FOOD_BANK}/answer", {"answer": "yes", "version": version + 1}
     )
-    st.choices = {"Workflow for": TEAM_SCOPE, "Show": "Volunteers"}
+    st.choices = pick | {"Workflow for": TEAM_SCOPE, "Show": "Volunteers"}
     st.typed, st.clicked = {}, {"Mark step as done"}
     assert run() is True and st.session_state["flash"] == ("success", "Onboarding step: done")
     st.clicked = set()

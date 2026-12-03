@@ -17,7 +17,8 @@ hide:
 with graph-backed explanations of why people and projects fit. This page comes from
 `brand/docs/home.md`.
 
-[Solution architecture](project/solution-architecture.md){ .md-button .md-button--primary }
+[Demo guide](project/demo-guide.md){ .md-button .md-button--primary }
+[Solution architecture](project/solution-architecture.md){ .md-button }
 [Relate in this application](project/relate.md){ .md-button }
 [Reference manual](/manual/){ .md-button }
 
@@ -32,6 +33,38 @@ with graph-backed explanations of why people and projects fit. This page comes f
 </div>
 
 <div class="grid cards" markdown>
+
+-   **Demo accounts and walkthrough**
+
+    ---
+
+    Who to sign in as, what each account starts with, and a seven-step tour of the application.
+
+    [Demo guide →](project/demo-guide.md)
+
+-   **Roles and onboarding**
+
+    ---
+
+    Who can do what, and how a volunteer and a project get from sign-up to a team.
+
+    [Roles and onboarding →](project/roles-and-onboarding.md)
+
+-   **The API, assistants and audit**
+
+    ---
+
+    Every endpoint, the six optional assistants and their controls, the audit trail and evals.
+
+    [API →](project/api.md)
+
+-   **Security and privacy**
+
+    ---
+
+    Sessions, tenant isolation, what the graph holds and the production guards.
+
+    [Security →](project/security.md)
 
 -   **Solution architecture**
 
@@ -59,13 +92,13 @@ with graph-backed explanations of why people and projects fit. This page comes f
 
     [Tooling →](project/tooling.md)
 
--   **Demo walkthrough**
+-   **Verification record**
 
     ---
 
-    The demo accounts and the step-by-step script for the hackathon demo.
+    What was run, when, with which results, and what has not been verified.
 
-    [Demo script →](project/demo-script.md)
+    [Verification →](project/verification.md)
 
 -   **Python API**
 

@@ -40,11 +40,18 @@ in [SECURITY.md](SECURITY.md).
    `data/demo.rl`. A test fails if the bundled store drifts from the fixtures.
 6. **Docs**: pages live in `docs/content`. Build them with `uv sync --locked --group docs` and
    `uv run task docs`; warnings fail the build. A new page goes in both `docs/zensical.toml`
-   (`nav`) and `docs/content/manual.md` (a `toctree`).
+   (`nav`) and `docs/content/manual.md` (a `toctree`), under *Guide*, *Design* or *Submission*.
+   The portal's home and about pages are `brand/docs/home.md` and `about.md`.
+7. **Keep the numbers true**: the README and the docs quote counts that change with the code
+   (tests, endpoints, nodes and relationships in `data/demo.rl`, the schema version). If your
+   change moves one, update it, and add what you ran to
+   `docs/content/project/verification.md`.
 
 Every tool, task and hook is listed in
 [docs/content/project/tooling.md](docs/content/project/tooling.md). How the application uses
-the Relate graph engine is in [docs/content/project/relate.md](docs/content/project/relate.md).
+the Relate graph engine is in [docs/content/project/relate.md](docs/content/project/relate.md),
+and the demo accounts to test with are in
+[docs/content/project/demo-guide.md](docs/content/project/demo-guide.md).
 
 ## Naming
 

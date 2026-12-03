@@ -1,8 +1,12 @@
 """Shared fixtures: every test gets its own temporary SQLite database and real Relate store,
-seeded from data/fixtures/demo.json through the same code path as the demo."""
+seeded from data/fixtures/demo.json through the same code path as the demo.
+
+The demo is seeded once per run, by the application's own first start, and each test works on
+its own copy of that data directory: seeding it afresh for every test took several seconds."""
 
 import os
 import re
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -14,7 +18,7 @@ from pydantic_ai import models
 from app import observability
 from app.catalogue import load_demo, stable_id
 from app.config import Settings
-from app.runtime import DEMO_PASSWORD, Runtime
+from app.runtime import DEMO_PASSWORD, Runtime, bootstrap, build_runtime
 from app.web.main import create_app
 
 models.ALLOW_MODEL_REQUESTS = False  # no test may reach a real model
@@ -103,8 +107,25 @@ class Web:
         return self.client.get(path, **kw)
 
 
+@pytest.fixture(scope="session")
+def seeded_data_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A data directory as the application's first start leaves it. Never used in place."""
+    data_dir = tmp_path_factory.mktemp("seeded") / "var"
+    bootstrap(build_runtime(Settings(data_dir=data_dir, _env_file=None)))
+    return data_dir
+
+
 @pytest.fixture
-def web(settings: Settings) -> Iterator[Web]:
+def web(settings: Settings, seeded_data_dir: Path) -> Iterator[Web]:
+    # The first start of an empty data directory seeds the demo: start from a copy of one that
+    # already did. Settings that would seed something else, or nothing, are left to do so.
+    if (
+        not settings.data_dir.exists()
+        and settings.seed_demo_on_start
+        and settings.demo_allowed
+        and not settings.org_names
+    ):
+        shutil.copytree(seeded_data_dir, settings.data_dir)
     with TestClient(create_app(settings, background=False)) as client:
         yield Web(client)
 

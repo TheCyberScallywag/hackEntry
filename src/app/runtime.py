@@ -13,7 +13,7 @@ from app.catalogue import get_catalogue, load_demo, stable_id
 from app.config import BUNDLED_GRAPH, Settings
 from app.graph.projector import Changed, Projector
 from app.graph.store import GraphStore
-from app.sqlstore import Database, enqueue, now, prune
+from app.sqlstore import Database, days_ago, enqueue, now, prune
 
 log = logging.getLogger(__name__)
 
@@ -267,18 +267,19 @@ def seed_demo(rt: Runtime, *, copy_bundle: bool) -> None:
     for entry in demo.get("onboarding", []):
         org_id, uid = org_ids[entry["org"]], user_ids[entry["volunteer"]]
         with rt.db.tx() as conn:
-            conn.execute("UPDATE onboarding_workflows SET enabled = 1 WHERE org_id = ?", (org_id,))
+            conn.execute(
+                "UPDATE onboarding_workflows SET enabled = 1 WHERE org_id = ? AND project_id = ''",
+                (org_id,),
+            )
             services.onboarding.start(conn, uid, org_id)
         for _ in range(entry.get("completed", 0)):
             [run] = [r for r in services.onboarding.my_onboarding(rt.db, uid)
                      if r["org_id"] == org_id]  # fmt: skip
             step = next(s for s in run["steps"] if s["state"] == "open")
             services.onboarding.complete_step(rt.db, admin, org_id, step["id"], user_id=uid)
-        with rt.db.tx() as conn:  # the seed announces nothing by email
-            conn.execute("DELETE FROM email_outbox")
-    # One project has its own team onboarding ready, switched off like every organisation's
-    # starter workflow. Once its lead switches it on, a volunteer who accepts an invitation goes
-    # through these steps, and the lead side then accepts them onto the team.
+    # A project can have its own team onboarding. Most are ready but switched off, like every
+    # organisation's starter workflow; one is switched on, so a volunteer who accepts its
+    # invitation goes through these steps and the lead side then accepts them onto the team.
     for entry in demo.get("project_onboarding", []):
         pid = stable_id("p", entry["project"])
         with rt.db.tx() as conn:
@@ -286,7 +287,124 @@ def seed_demo(rt: Runtime, *, copy_bundle: bool) -> None:
             services.onboarding.install_project_flow(
                 conn, org_id[0], pid, entry["steps"], enabled=entry.get("enabled", False)
             )
+    _seed_states(rt, demo, org_ids, user_ids)
+    with rt.db.tx() as conn:  # the seed announces nothing by email
+        conn.execute("DELETE FROM email_outbox")
     rt.projector.drain(ignore_backoff=True)
+    chase_invitations(rt)  # an invitation the fixture dates a while back gets its reminder
+
+
+def _seed_states(rt: Runtime, demo: dict, org_ids: dict, user_ids: dict) -> None:
+    """Play the rest of the fixture through the application's own services, so the demo starts
+    with every state the application can reach, each with the events, notifications and history
+    it would really have: how far each candidate got with a project (`placements`), suggestions
+    revised or withdrawn, volunteers who left an organisation (`departures`) and a moderator's
+    decisions (`vetting`)."""
+    db = rt.db
+
+    def placement(pid: str, vid: str) -> dict:
+        with db.read() as conn:
+            return dict(
+                conn.execute(
+                    "SELECT p.version, s.lead_id, s.org_id FROM placements p "
+                    "JOIN submissions s ON s.id = p.project_id "
+                    "WHERE p.project_id = ? AND p.volunteer_id = ?",
+                    (pid, vid),
+                ).fetchone()
+            )
+
+    def onboard(pid: str, vid: str, lead: str, org_id: str, steps: int | None) -> None:
+        """Tick off the project's onboarding steps (all of them when `steps` is None), each by
+        whoever it belongs to: the volunteer, or the lead side for them."""
+        while steps is None or steps > 0:
+            [run] = [r for r in services.onboarding.my_onboarding(db, vid)
+                     if r["project_id"] == pid]  # fmt: skip
+            step = next((s for s in run["steps"] if s["state"] == "open"), None)
+            if step is None:
+                return
+            if step["completed_by"] == "volunteer":
+                services.onboarding.complete_step(db, vid, org_id, step["id"], project_id=pid)
+            else:
+                services.onboarding.complete_step(
+                    db, lead, org_id, step["id"], user_id=vid, project_id=pid
+                )
+            steps = None if steps is None else steps - 1
+
+    entries = [
+        e | {"pid": stable_id("p", e["project"]), "vid": user_ids[e["volunteer"]]}
+        for e in demo.get("placements", [])
+    ]
+    for e in entries:
+        pid, vid, outcome = e["pid"], e["vid"], e["outcome"]
+        row = placement(pid, vid)
+        lead, version, reason = row["lead_id"], row["version"], e.get("reason", "")
+        if outcome == "passed_over":
+            placements.lead_respond(db, lead, pid, vid, "no", version=version, note=reason)
+            continue
+        placements.lead_respond(db, lead, pid, vid, "yes", version=version)
+        if outcome == "invited":
+            if "days_ago" in e:  # sent a while back and still unanswered
+                with db.tx() as conn:
+                    conn.execute(
+                        "UPDATE placements SET lead_said_at = ?, invited_at = ? "
+                        "WHERE project_id = ? AND volunteer_id = ?",
+                        (days_ago(e["days_ago"]), days_ago(e["days_ago"]), pid, vid),
+                    )
+        elif outcome == "invitation_withdrawn":
+            placements.lead_respond(db, lead, pid, vid, "no", version=version + 1, note=reason)
+        elif outcome == "declined":
+            placements.volunteer_respond(db, vid, pid, "no", version=version + 1)
+        else:
+            state = placements.volunteer_respond(db, vid, pid, "yes", version=version + 1)
+            if state == "onboarding":
+                waits = outcome == "onboarding"  # the others go all the way onto the team
+                onboard(pid, vid, lead, row["org_id"], e.get("steps", 0) if waits else None)
+                if not waits:
+                    placements.accept(db, lead, pid, vid)
+    rt.projector.drain(ignore_backoff=True)  # the teams' engagements open here
+    for e in entries:  # places that ended, or were paused, after a spell on the team
+        pid, vid = e["pid"], e["vid"]
+        lead, reason = placement(pid, vid)["lead_id"], e.get("reason", "")
+        if e["outcome"] == "suspended":
+            placements.suspend(db, lead, pid, vid, reason=reason)
+        elif e["outcome"] == "left":
+            placements.end_team_membership(db, vid, pid, vid)
+        elif e["outcome"] == "removed":
+            placements.end_team_membership(db, lead, pid, vid, reason=reason)
+    for sub in demo["submissions"]:
+        sid = stable_id("p", sub["key"])
+        with db.read() as conn:
+            version = conn.execute(
+                "SELECT version FROM submissions WHERE id = ?", (sid,)
+            ).fetchone()[0]
+        if "revised" in sub:  # the author answered the reviewer: back in review, revision 2
+            draft = services.Draft(
+                sub["title"], sub["summary"], sub["cause"], sub["required"], sub["optional"]
+            )
+            for field, value in sub["revised"].items():
+                setattr(draft, field, value)
+            services.revise_submission(
+                db, user_ids[sub["author"]], sid, draft, expected_version=version
+            )
+        if "withdrawn" in sub:  # an active project the organisation then called off
+            services.withdraw_project(
+                db, user_ids[sub["withdrawn"]["by"]], org_ids[sub["org"]], sid,
+                reason=sub["withdrawn"]["reason"], expected_version=version,
+            )  # fmt: skip
+    for entry in demo.get("departures", []):  # they chose to leave the organisation
+        services.set_membership(
+            db, user_ids[entry["volunteer"]], org_ids[entry["org"]], opted_in=False
+        )
+    for entry in demo.get("vetting", []):
+        uid = user_ids[entry["volunteer"]]
+        with db.read() as conn:
+            version = conn.execute(
+                "SELECT status_version FROM users WHERE id = ?", (uid,)
+            ).fetchone()[0]
+        services.vet_volunteer(
+            db, user_ids[entry["by"]], uid, action=entry["action"], note=entry.get("note", ""),
+            private_note=entry.get("private_note", ""), expected_version=version,
+        )  # fmt: skip
 
 
 def _seed_history(conn, demo: dict, org_ids: dict, user_ids: dict) -> None:

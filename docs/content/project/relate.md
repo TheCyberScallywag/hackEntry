@@ -71,7 +71,7 @@ The split is deliberate:
 
 | File | What it is | Who writes it |
 |---|---|---|
-| `data/demo.rl` | The bundled demo graph: 80 nodes and 176 relationships. Committed, read-only (mode 444). Packaged into the wheel as `app/demo.rl`. | `uv run task bundle` only |
+| `data/demo.rl` | The bundled demo graph: 145 nodes and 451 relationships. Committed, read-only (mode 444). Packaged into the wheel as `app/demo.rl`. | `uv run task bundle` only |
 | `var/graph.rl` (or `/data/graph.rl` in Compose) | The writable store the running application uses. Git-ignored. | The projector |
 
 On a first start with an empty data directory, `runtime.seed_demo` copies `data/demo.rl` to
@@ -315,10 +315,11 @@ which rows are processed does not matter.
 
 | Outbox kind | Written when | Cypher run (in one Relate transaction) |
 |---|---|---|
-| `catalogue` | The cause and skill catalogue changes at start-up | `UPSERT_CAUSES`, `UPSERT_SKILLS` |
+| `catalogue` | The cause and skill catalogue changes at start-up | `UPSERT_CAUSE_THEMES`, `UPSERT_CAUSES`, `UPSERT_SKILL_AREAS`, `UPSERT_SKILLS`, then the catalogue's own edges (`IN_THEME`, `IN_AREA`, `BROADER`, `RELATED_TO`) cleared and merged |
 | `organisation` | An organisation is seeded or created by a system admin | `UPSERT_ORGANISATION` |
-| `volunteer` | A profile is saved; a volunteer joins, leaves or is removed from an organisation; a vetting decision changes their status | `VOLUNTEER_UPSERT`, then for each of the six volunteer relationship types `VOLUNTEER_EDGE_PRUNE` and `VOLUNTEER_EDGE_MERGE` |
-| `project` | A suggestion is approved or withdrawn; a team changes | `PROJECT_UPSERT`, `PROJECT_EDGE_PRUNE` and `PROJECT_EDGE_MERGE` for each project relationship type, `PROJECT_TEAM_PRUNE`, `PROJECT_TEAM_MERGE`, `PROJECT_OWNED`; or `PROJECT_REMOVE` when it is no longer live |
+| `volunteer` | A profile is saved; a volunteer joins, leaves or is removed from an organisation; a vetting decision changes their status | `VOLUNTEER_UPSERT`, then for each of the eight volunteer relationship types `VOLUNTEER_EDGE_PRUNE` and `VOLUNTEER_EDGE_MERGE`, and `VOLUNTEER_SKILL_LEVELS` |
+| `project` | A suggestion is approved, completed or withdrawn; a team changes; an engagement is rated; the project's team onboarding changes | `PROJECT_UPSERT`, `PROJECT_EDGE_PRUNE` and `PROJECT_EDGE_MERGE` for each project relationship type, `PROJECT_TEAM_PRUNE`, `PROJECT_TEAM_MERGE`, `PROJECT_OWNED`, the engagement statements (`PROJECT_ENGAGEMENTS_*`, `PROJECT_DEMONSTRATED_*`) and the team onboarding statements (`PROJECT_STEPS_*`); or `PROJECT_REMOVE` when it is withdrawn |
+| `onboarding` | An organisation's onboarding workflow, its steps or a volunteer's progress through them changes | `ONBOARDING_ORG`, `ONBOARDING_STEPS_PRUNE`, `ONBOARDING_STEPS_UPSERT`, `ONBOARDING_EDGES_CLEAR`, `ONBOARDING_NEXT_MERGE`, `ONBOARDING_PROGRESS_MERGE` |
 
 The prune-then-merge pair is how one relationship type is reconciled:
 
@@ -375,6 +376,8 @@ statements.
 | `LEARNING_OPPORTUNITIES` | Published projects in the volunteer's own organisations that use a skill they want to learn, with how many people on the team say they can guide it (a number, never who) | `matching.learning_opportunities` | *Where you could learn* on web *My matches*; `GET /me/learning` |
 | `CLOSE_CANDIDATES` | Volunteers who lack a required skill but offer one related to it or in the same skill area, those who want to learn it first | `matching.project_coverage` | The *Close* column on web *Coverage* and the project page; `close` in `GET /orgs/{org}/coverage` |
 | `FIND_SKILLS` | Catalogue skills matching plain words, by name or other name, with area and related skills | The assistants' `find_skills` tool | Volunteer onboarding, project scoping and review assistants |
+| `ONBOARDING_FLOWS`, `ONBOARDING_FOR_VOLUNTEER`, `PROJECT_ONBOARDING_FOR_VOLUNTEER` | The steps of an organisation's or a project's onboarding workflow, which one a volunteer has reached, and who completes it | The onboarding assistant's tools | Volunteer onboarding assistant |
+| `TEAM_COVERAGE` | Per required skill, who on the team covers it | `matching.project_coverage`; the shortlist assistant | *On the team* on web *Coverage* and the project page; `team_gaps` in `GET /orgs/{org}/coverage` |
 | `INSPECT` | Organisation → project → cause → skill → eligible volunteers | `cli inspect`, `GET /admin/graph` | `uv run task inspect`; admin console *System* section |
 | `COUNT_LABELS`, `COUNT_RELATIONSHIPS` | How many nodes and relationships of each kind | `GET /admin/graph` | Admin console *System* section |
 | `GRAPH_MODEL` | Which label is joined to which, by which relationship, and how often | `GET /admin/graph/view` | Admin console *Graph* section, *Model* |
@@ -554,6 +557,13 @@ the AuraDB driver.
 | `tests/test_placements.py` | The sweep beyond the row bound, a truncated read failing loudly, scoped sweeps, lapse and revive, full sweep on replay |
 | `tests/test_graph_schema.py` | The schema matching `data/demo.rl`; the AuraDB push and parity check against a stand-in driver |
 | `tests/test_rbac_onboarding.py` | `VOLUNTEERS_WITH` only after vetting; `ON_TEAM` after the lead invites and the volunteer says yes |
+| `tests/test_placement_rules.py` | Standing, who may decide, the ranked candidate list, reminders and expiry, team coverage |
+| `tests/test_ontology.py` | The catalogue file's rules, its projection, close candidates, skill search |
+| `tests/test_engagements.py` | Engagements following the team, completed projects kept as history, ratings, history shared only with consent |
+| `tests/test_learning.py`, `tests/test_needed_elsewhere.py` | Learning goals never match anyone; "where am I needed" respects every exclusion and never returns a person |
+| `tests/test_onboarding.py`, `tests/test_project_onboarding.py` | Onboarding steps and progress projected for organisations and projects |
+| `tests/test_graph_view.py` | The graph as nodes and relationships for the admin console, and `too_large` past the row bound |
+| `tests/test_seed_states.py` | The seeded demo holding every state the schema allows |
 
 ## 13. Known limits
 

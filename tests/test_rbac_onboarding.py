@@ -279,7 +279,8 @@ def test_team_members_can_leave_or_be_removed(web: Web):
 def test_org_admins_manage_only_their_own_organisation(web: Web):
     kofi, rhiannon, sam = as_(web, "kofi"), as_(web, "rhiannon"), as_(web, "sam")
     names = [v["display_name"] for v in kofi.get(f"/orgs/{CS}/volunteers").json()]
-    assert names == ["Asha", "Bryn", "Gwen", "Kofi", "Nia"]
+    assert names == ["Anwen", "Asha", "Bryn", "Dylan", "Efa", "Gwen", "Idris", "Jamal", "Kofi",
+                     "Lowri", "Nia", "Rhys", "Tegan"]  # fmt: skip
     assert "email" not in str(kofi.get(f"/orgs/{CS}/volunteers").json())
     assert kofi.get(f"/orgs/{DK}/volunteers").status_code == 403
     assert rhiannon.get(f"/orgs/{CS}/volunteers").status_code == 403
@@ -337,8 +338,9 @@ def test_only_system_admins_manage_roles_organisations_and_projection(web: Web):
     assert sam.post("/admin/orgs", {"key": "riverside-food", "name": "Again"}).status_code == 409
     assert sam.get("/admin/projection").json()["pending"] == 0
     graph = sam.get("/admin/graph").json()
-    # Bryn on Winter Outreach, plus each lead who volunteers with their project's organisation
-    assert {"type": "ON_TEAM", "relationships": 5} in graph["relationships"]
+    # Everyone the seed put on a team, plus each lead who volunteers with their project's
+    # organisation.
+    assert {"type": "ON_TEAM", "relationships": 17} in graph["relationships"]
 
 
 # ------------------------------------------------------------------ project onboarding
