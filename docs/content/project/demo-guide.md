@@ -21,11 +21,11 @@ docker compose down -v       # Compose: removes the volume; the next `up` seeds 
 |---|---|---|---|
 | `sam@cyberscallywags.uk` | **System admin** | — | access to everything: users and roles, every organisation, projection, graph, audit |
 | `mo@cyberscallywags.uk` | **Moderator** | — | the volunteer screening queue |
-| `rhiannon@datakind.uk` | **Org admin**, DataKind UK | DataKind UK | the right reviewer for the pending suggestion; manages DataKind UK volunteers |
+| `rhiannon@datakind.uk` | **Org admin**, DataKind UK | DataKind UK | the right reviewer for the pending suggestion; manages DataKind UK's volunteers and roles, and sees its audit and graph |
 | `nicole@datakind.uk` | **Org admin**, DataKind UK | — | a second admin for the same organisation, who does not volunteer |
 | `zoe@datakind.uk` | **Team coordinator**, DataKind UK | — | assigns project leads and decides who joins DataKind UK's teams; cannot review suggestions or remove volunteers |
 | `ella@datakind.uk` | **Reviewer**, DataKind UK | — | reviews DataKind UK's suggestions and sees coverage; cannot invite candidates or assign a lead |
-| `kofi@cyberscallywags.uk` | **Org admin**, Cyber Scallywags | Cyber Scallywags | admin and volunteer in the same organisation; no standing in DataKind UK |
+| `kofi@cyberscallywags.uk` | **Org admin**, Cyber Scallywags | Cyber Scallywags | admin and volunteer in the same organisation: its users and roles, audit and graph in the console; no standing in DataKind UK |
 | `nia@cyberscallywags.uk` | volunteer, **in screening** | Cyber Scallywags | not matchable until vetted; her first aid fills a gap once Mo approves her |
 | `asha@cyberscallywags.uk` | volunteer; lead of Winter Outreach Kitchen | DataKind UK, Cyber Scallywags | one profile across two organisations; author of the pending suggestion and of a private draft |
 | `bryn@cyberscallywags.uk` | volunteer | Cyber Scallywags, InterLinkRCT | on the Winter Outreach team; author of a rejected suggestion; part-way through InterLinkRCT's own onboarding workflow (one step done, waiting for the welcome call to be confirmed) |

@@ -51,7 +51,7 @@ The application's own command line is `python -m app.cli <command>`:
 | `matches --org KEY [--store PATH]` | Ranked candidates for one organisation, straight from Relate |
 | `status` | The projection outbox: pending, failing, and the items |
 | `drain` | Projects every pending item now; exits 1 if any failed |
-| `grant-reviewer --email E --org KEY` | Gives an existing account the reviewer role. The other roles (org admin, team coordinator, system roles) are granted by a system admin through the API or the console |
+| `grant-reviewer --email E --org KEY` | Gives an existing account the reviewer role. The other roles are granted through the API or the console: an organisation's roles by a system admin or one of its org admins, system roles by a system admin |
 | `openapi [--out PATH]` | Writes the JSON API's OpenAPI document |
 | `evals [--agent NAME] [--judge]` | Runs the assistants' offline evaluation suites against a copy of the demo; needs `AGENT_MODEL` |
 | `audit` | Prints the automatic access and usage checks; exits 1 if any is high |

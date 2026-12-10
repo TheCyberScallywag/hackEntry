@@ -644,6 +644,18 @@ class AdminUser(BaseModel):
     org_roles: list[OrgRole]
 
 
+class OrgUser(BaseModel):
+    """An account as its organisation's admins see it: the roles are that organisation's."""
+
+    id: str
+    display_name: str
+    email: str
+    status: VolunteerStatus
+    created_at: str
+    volunteer: bool  # currently opted in to the organisation
+    roles: list[str]
+
+
 class Granted(BaseModel):
     granted: str
 
@@ -724,8 +736,9 @@ class GraphModelEdge(BaseModel):
 
 
 class GraphView(BaseModel):
-    """What the admin console draws. `model` is always the whole graph; `nodes` and `edges` are
-    the labels in `shown` only, and empty with `too_large` set when they pass `max_rows`."""
+    """What the admin console draws. `model` is always the whole graph (or, for an organisation's
+    admins, the whole of its part); `nodes` and `edges` are the labels in `shown` only, and empty
+    with `too_large` set when they pass `max_rows`."""
 
     labels: list[LabelCount]
     model: list[GraphModelEdge]

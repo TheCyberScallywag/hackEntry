@@ -19,8 +19,8 @@ version checks are enforced in one place (`src/app/services/`, `src/app/placemen
 | moderation | `GET /moderation/volunteers?status=`, `GET /moderation/volunteers/{user}`, `POST /moderation/volunteers/{user}/decision` |
 | onboarding | `GET /me/onboarding`, `POST /orgs/{org}/onboarding/steps/{step}/complete`, `GET/PUT /orgs/{org}/onboarding`, `POST /orgs/{org}/onboarding/steps`, `PUT/DELETE /orgs/{org}/onboarding/steps/{step}`, `POST /orgs/{org}/onboarding/steps/{step}/move`, `POST /orgs/{org}/onboarding/templates`, `PUT/DELETE /orgs/{org}/onboarding/templates/{template}`, `POST /orgs/{org}/onboarding/templates/preview`, `POST /orgs/{org}/onboarding/templates/{template}/test`, `GET /orgs/{org}/onboarding/volunteers`, `POST /orgs/{org}/onboarding/volunteers/{user}/steps/{step}/complete`, `GET /orgs/{org}/onboarding/emails`; and for a project's team onboarding, under `/orgs/{org}/projects/{project}/onboarding`: `GET/PUT` on it, `POST /steps`, `PUT/DELETE /steps/{step}`, `POST /steps/{step}/move`, `POST /steps/{step}/complete`, `GET /volunteers`, `POST /volunteers/{user}/steps/{step}/complete` |
 | assistants | `GET /agents`, `POST /agents/volunteer-onboarding`, `POST /agents/project-scoping`, `POST /agents/project-review`, `POST /agents/match-shortlist`, `POST /agents/match-explainer`, `POST /agents/audit`, `POST /agents/runs/{run}/approval`, `GET /agents/runs`, `GET /agents/runs/{run}` |
-| audit | `GET /admin/audit/events`, `GET /admin/audit/rbac`, `GET /admin/audit/usage`, `GET /admin/audit/checks` |
-| admin | `GET /admin/users`, `PUT/DELETE /admin/users/{user}/system-roles/{role}`, `PUT/DELETE /admin/orgs/{org}/roles/{user}/{role}`, `POST /admin/orgs`, `GET /admin/projection`, `POST /admin/projection/replay`, `GET /admin/graph`, `GET /admin/graph/view` |
+| audit | `GET /admin/audit/events`, `GET /admin/audit/rbac`, `GET /admin/audit/usage`, `GET /admin/audit/checks`; for an organisation's admins, the same four under `/admin/orgs/{org}/audit/` |
+| admin | `GET /admin/users`, `PUT/DELETE /admin/users/{user}/system-roles/{role}`, `PUT/DELETE /admin/orgs/{org}/roles/{user}/{role}`, `POST /admin/orgs`, `GET /admin/projection`, `POST /admin/projection/replay`, `GET /admin/graph`, `GET /admin/graph/view`; for an organisation's admins, `GET /admin/orgs/{org}/users`, `GET /admin/orgs/{org}/graph`, `GET /admin/orgs/{org}/graph/view` (and the role routes for their own organisation) |
 
 ```sh
 TOKEN=$(curl -s -X POST localhost:8080/api/v1/session -H 'content-type: application/json' \
@@ -51,7 +51,7 @@ explain and advise, and never decide who is eligible.
 | `project-review` | the organisation's reviewers and admins, on a suggestion awaiting review | checks clarity, fit, skills and overlap; recommends a decision with a reason for the author | no. The reviewer decides |
 | `match-shortlist` | the project's lead, or an admin of its organisation | recommends which of the graph's candidates to invite to cover the uncovered skills; names any gap left | sends an invitation, after approval |
 | `match-explainer` | a volunteer, for an organisation they volunteer with | explains why each project matches, what their own exclusions rule out, and where else in the network a skill they offer is needed | no |
-| `audit` | system admins | explains the automatic access and usage checks in order of severity | no |
+| `audit` | system admins; org admins for their own organisation (`org_id`) | explains the automatic access and usage checks in order of severity | no |
 
 What holds for all of them, in code and not in a prompt:
 
@@ -98,6 +98,12 @@ who holds which role, usage by action and by assistant (runs, failures, tokens),
 system admin, repeated refusals, bursts of failed sign-ins, self-granted roles, an assistant
 that keeps failing. `uv run python -m app.cli audit` prints the checks and exits 1 if any is
 high. Rows older than `AUDIT_RETENTION_DAYS` (400 by default) are pruned.
+
+An org admin reads their own organisation's part of all of this, in the same console section or
+under `/admin/orgs/{org}/audit/*`: the rows filed under the organisation (its role changes,
+requests to its routes including refused ones, assistant runs about it), who holds its roles,
+and the checks about it. Sign-ins and system roles belong to no organisation and are not shown.
+A request is filed under the organisation its URL names, when there is one with that ID.
 
 ## Logfire
 

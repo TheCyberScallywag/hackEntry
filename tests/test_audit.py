@@ -44,8 +44,8 @@ def test_granting_a_role_twice_tells_nobody_twice(web: Web):
 
 
 def test_a_refused_role_change_is_audited_as_a_refusal(web: Web):
-    kofi = as_(web, "kofi")  # org admin, not a system admin
-    assert kofi.put(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/reviewer").status_code == 403
+    kofi = as_(web, "kofi")  # org admin of Cyber Scallywags, not of DataKind UK
+    assert kofi.put(f"/admin/orgs/{DK}/roles/{USERS['bryn']}/reviewer").status_code == 403
     assert events(web, action="role.") == []  # nothing was granted
     [refused] = events(web, outcome="denied")
     assert refused["action"] == "http.put" and refused["actor"] == "Kofi"

@@ -107,6 +107,7 @@ class ExplainIn(BaseModel):
 
 class AuditIn(BaseModel):
     days: Days = 7
+    org_id: str | None = None  # one organisation's audit, for its admins; None: the system's
     question: str = Field("", max_length=1000)
 
 
@@ -259,8 +260,9 @@ def explain(body: ExplainIn, request: Request, session: Api) -> AgentRun:
 
 @router.post("/agents/audit", tags=["assistants"])
 def audit_report(body: AuditIn, request: Request, session: Api) -> AgentRun:
-    """An access and usage audit for the last `days` days (system admins)."""
-    return _start(request, session, "audit", body.question, days=body.days)
+    """An access and usage audit for the last `days` days: the whole system's for a system
+    admin, or one organisation's (`org_id`) for its admins."""
+    return _start(request, session, "audit", body.question, days=body.days, org_id=body.org_id)
 
 
 @router.post("/agents/runs/{run_id}/approval", tags=["assistants"])
@@ -283,7 +285,17 @@ def get_run(run_id: str, request: Request, session: Api) -> RunRecord:
     return agents.get_run(_rt(request), session.user_id, run_id)
 
 
-# ---------------------------------------------------------------- audit (system admins)
+# ---------------------------------------------------------------- audit
+# Each reader twice: the whole system's for system admins, and one organisation's part for its
+# admins (app.audit checks which, from the organisation the route names).
+def _events(request, session, org_id, action, outcome, user_id, limit) -> list[dict]:
+    return audit.list_events(_rt(request).db, session.user_id, action=action, outcome=outcome,
+                             user_id=user_id, limit=limit, org_id=org_id)  # fmt: skip
+
+
+Limit = Annotated[int, Query(ge=1, le=audit.MAX_EVENTS)]
+
+
 @router.get("/admin/audit/events", tags=["audit"])
 def audit_events(
     request: Request,
@@ -291,11 +303,25 @@ def audit_events(
     action: str = "",
     outcome: str = "",
     user_id: str = "",
-    limit: Annotated[int, Query(ge=1, le=audit.MAX_EVENTS)] = 100,
+    limit: Limit = 100,
 ) -> list[AuditEventOut]:
     """The audit trail, newest first. `action` is a prefix: `role.`, `http.`, `agent.`, `auth.`."""
-    return audit.list_events(_rt(request).db, session.user_id, action=action, outcome=outcome,
-                             user_id=user_id, limit=limit)  # fmt: skip
+    return _events(request, session, None, action, outcome, user_id, limit)
+
+
+@router.get("/admin/orgs/{org_id}/audit/events", tags=["audit"])
+def org_audit_events(
+    org_id: str,
+    request: Request,
+    session: Api,
+    action: str = "",
+    outcome: str = "",
+    user_id: str = "",
+    limit: Limit = 100,
+) -> list[AuditEventOut]:
+    """One organisation's part of the trail: its role changes, the requests made to its routes
+    and the assistant runs about it."""
+    return _events(request, session, org_id, action, outcome, user_id, limit)
 
 
 @router.get("/admin/audit/rbac", tags=["audit"])
@@ -304,13 +330,32 @@ def audit_rbac(request: Request, session: Api) -> RbacSnapshot:
     return audit.rbac_snapshot(_rt(request).db, session.user_id)
 
 
+@router.get("/admin/orgs/{org_id}/audit/rbac", tags=["audit"])
+def org_audit_rbac(org_id: str, request: Request, session: Api) -> RbacSnapshot:
+    """Who holds which role in one organisation. `system_roles` is always empty here."""
+    return audit.rbac_snapshot(_rt(request).db, session.user_id, org_id=org_id)
+
+
 @router.get("/admin/audit/usage", tags=["audit"])
 def audit_usage(request: Request, session: Api, days: Days = 7) -> UsageSummary:
     """Events by action and outcome, the accounts refused most, and what each assistant cost."""
     return audit.usage_summary(_rt(request).db, session.user_id, days=days)
 
 
+@router.get("/admin/orgs/{org_id}/audit/usage", tags=["audit"])
+def org_audit_usage(org_id: str, request: Request, session: Api, days: Days = 7) -> UsageSummary:
+    """The same figures for what was done in one organisation."""
+    return audit.usage_summary(_rt(request).db, session.user_id, days=days, org_id=org_id)
+
+
 @router.get("/admin/audit/checks", tags=["audit"])
 def audit_checks(request: Request, session: Api, days: Days = 7) -> list[CheckOut]:
     """The automatic findings: role and usage problems the application can prove from its data."""
     return [c.as_dict() for c in audit.checks(_rt(request).db, session.user_id, days=days)]
+
+
+@router.get("/admin/orgs/{org_id}/audit/checks", tags=["audit"])
+def org_audit_checks(org_id: str, request: Request, session: Api, days: Days = 7) -> list[CheckOut]:
+    """The automatic findings about one organisation."""
+    found = audit.checks(_rt(request).db, session.user_id, days=days, org_id=org_id)
+    return [c.as_dict() for c in found]

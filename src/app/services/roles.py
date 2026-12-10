@@ -1,10 +1,14 @@
-"""System and organisation roles. Only a system admin grants or removes them."""
+"""System and organisation roles.
+
+A system admin grants and removes every role. An org admin does the same for the roles of their
+own organisation, and sees the accounts of the people in it; system roles and other
+organisations stay out of their reach."""
 
 from collections import defaultdict
 
 from app import audit
 from app.notify import notify
-from app.services.access import get_org, load_actor, require_admin
+from app.services.access import check_access, get_org, load_actor, require_access, require_admin
 from app.services.errors import Forbidden, Invalid, NotFound
 from app.sqlstore import Database, now
 
@@ -56,9 +60,13 @@ def set_org_role(
     if role not in ORG_ROLES:
         raise Invalid("Unknown organisation role.")
     with db.tx() as conn:
-        _require_admin(conn, actor_id)
+        # Inside the write transaction, like _require_admin. A system admin passes for every
+        # organisation; an org admin for their own only.
+        access = check_access(conn, actor_id, org_id, role="org_admin")
         org = get_org(conn, org_id)
         _require_user(conn, user_id)
+        if not granted and role == "org_admin" and actor_id == user_id and not access.system_admin:
+            raise Invalid("You cannot remove your own org admin role.")
         if granted:
             changed = conn.execute(
                 "INSERT OR IGNORE INTO org_roles (user_id, org_id, role, granted_at) "
@@ -109,3 +117,26 @@ def list_users(db: Database, actor_id: str) -> list[dict]:
         user["system_roles"] = system_roles.get(user["id"], [])
         user["org_roles"] = org_roles.get(user["id"], [])
     return users
+
+
+def list_org_users(db: Database, actor_id: str, org_id: str) -> list[dict]:
+    """The accounts of one organisation, with the roles they hold in it: its opted-in volunteers
+    and everyone with one of its roles. For its org admins, who see their emails as a system
+    admin sees everyone's; nothing here says what anyone does in another organisation."""
+    require_access(db, actor_id, org_id, role="org_admin")
+    with db.read() as conn:
+        rows = conn.execute(
+            "SELECT u.id, u.display_name, u.email, u.status, u.created_at, "
+            "COALESCE(m.opted_in, 0) AS volunteer, "
+            "(SELECT group_concat(r.role) FROM org_roles r WHERE r.user_id = u.id "
+            " AND r.org_id = :org) AS roles "
+            "FROM users u LEFT JOIN memberships m ON m.user_id = u.id AND m.org_id = :org "
+            "WHERE m.opted_in = 1 OR EXISTS (SELECT 1 FROM org_roles r WHERE r.user_id = u.id "
+            " AND r.org_id = :org) ORDER BY u.display_name, u.id",
+            {"org": org_id},
+        ).fetchall()
+    return [
+        {**dict(r), "volunteer": bool(r["volunteer"]),
+         "roles": sorted(r["roles"].split(",")) if r["roles"] else []}
+        for r in rows
+    ]  # fmt: skip

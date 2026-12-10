@@ -53,7 +53,7 @@ def test_every_route_declares_a_response_model(schema: dict):
                 if "$ref" not in item:
                     untyped.append(f"{method.upper()} {path}")
     assert untyped == []
-    assert len(api.router.routes) == 61  # a new route must be added to the calls below
+    assert len(api.router.routes) == 64  # a new route must be added to the calls below
     assert len(onboarding_api.router.routes) == 25
 
 
@@ -198,6 +198,16 @@ def test_every_route_answers_in_the_shape_it_declares(web: Web):
     assert {r["type"] for r in graph["relationships"]} >= {"OWNS_PROJECT", "VOLUNTEERS_WITH"}
     view = ok(sam.get("/admin/graph/view"), "GET", "/admin/graph/view")
     assert {e["type"] for e in view["model"]} >= {"OWNS_PROJECT", "VOLUNTEERS_WITH"}
+
+    # ---- org admin: the same, for their own organisation
+    people = ok(rhiannon.get(f"/admin/orgs/{DK}/users"), "GET", "/admin/orgs/{org_id}/users")
+    assert set(people[0]) == {"id", "display_name", "email", "status", "created_at",
+                              "volunteer", "roles"}  # fmt: skip
+    graph = ok(rhiannon.get(f"/admin/orgs/{DK}/graph"), "GET", "/admin/orgs/{org_id}/graph")
+    assert {row["organisation"] for row in graph["inspect"]} == {"DataKind UK"}
+    view = ok(rhiannon.get(f"/admin/orgs/{DK}/graph/view"), "GET",
+              "/admin/orgs/{org_id}/graph/view")  # fmt: skip
+    assert [n["caption"] for n in view["nodes"] if n["label"] == "Organisation"] == ["DataKind UK"]
 
     # ---- organisations' onboarding workflows
     kofi, base = as_(web, "kofi"), f"/orgs/{CS}/onboarding"

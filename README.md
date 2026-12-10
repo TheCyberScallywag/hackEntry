@@ -259,7 +259,7 @@ there to look at from the first sign-in. These are the accounts the walkthrough 
 | `asha@cyberscallywags.uk` | volunteer in DataKind UK and Cyber Scallywags; lead of Winter Outreach Kitchen | one profile across two organisations; a suggestion in review and a private draft |
 | `rhiannon@datakind.uk` | **org admin**, DataKind UK | the right reviewer for Asha's suggestion |
 | `zoe@datakind.uk`, `ella@datakind.uk` | **team coordinator** and **reviewer**, DataKind UK | what each role can and cannot do |
-| `kofi@cyberscallywags.uk` | **org admin**, Cyber Scallywags | no standing in DataKind UK |
+| `kofi@cyberscallywags.uk` | **org admin**, Cyber Scallywags | a system admin's console sections (users and roles, audit, graph) for his own organisation; no standing in DataKind UK |
 | `mo@cyberscallywags.uk` | **moderator** | the volunteer screening queue |
 | `nia@cyberscallywags.uk` | volunteer, **in screening** | not matchable until vetted; her first aid fills a gap |
 | `gwen@cyberscallywags.uk` | volunteer | a hard exclusion: offers cooking but excludes *active listening* |

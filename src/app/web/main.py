@@ -53,14 +53,14 @@ def _audit_request(rt: Runtime, request: Request, status: int) -> None:
     route = request.scope.get("route")
     path = request.url.path
     api_call = path.startswith("/api/")
-    audit.record_now(
+    audit.record_request(
         rt.db,
         f"http.{request.method.lower()}",
         actor_id=session.user_id if session else None,
         outcome=audit.outcome_for(status),
         target_kind="route",
         target_id=getattr(route, "path", "") or "(no route)",
-        org_id=request.path_params.get("org_id") if status < 400 else None,
+        org_id=request.path_params.get("org_id"),
         source="api" if api_call else "web",
         detail={"status": status},
     )
