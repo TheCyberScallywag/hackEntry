@@ -29,9 +29,16 @@ curl -s localhost:8080/api/v1/moderation/volunteers -H "Authorization: Bearer $T
 ```
 
 Errors are JSON: 401 signed out, 403 role missing, 404 unknown or not visible to you, 409 stale
-`version` or wrong state, 422 invalid input, 503 the matching graph is busy. The assistants add
+`version` or wrong state, 422 invalid input, 429 too many changes in the last hour (see below),
+503 the matching graph is busy. The assistants add
 429 (daily quota used), 502 (the model failed or a limit stopped the run) and 503 (no model
 configured).
+
+Changes are rate limited. One account may make 20 `POST`, `PUT`, `PATCH` and `DELETE` requests
+in any hour (`WRITE_LIMIT_PER_HOUR`), counted together with the changes it makes on the web
+pages; signed out, the count is per client address. The next change answers 429 with a
+`Retry-After` header giving the seconds to wait. `GET` requests and `DELETE /session` are never
+counted.
 
 A test asserts that every route declares a response model and answers in that shape, and that
 the mobile app's TypeScript types match the OpenAPI document (`tests/test_api_contract.py`).

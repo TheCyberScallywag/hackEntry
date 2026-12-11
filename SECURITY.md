@@ -20,8 +20,9 @@ This is a hackathon entry with no releases. Fixes go into `main`.
   internet without something in front of it, such as a Cloudflare Access policy.
 - **The demo data.** Every person, project and account in the fixtures is fictional.
 - **No lock-out on sign-in.** Failed sign-ins are audited and a burst of them is reported as an
-  audit check, but there is no rate limit yet. This is a known limitation, listed in the
-  architecture page.
+  audit check. The hourly limit on changes (`WRITE_LIMIT_PER_HOUR`, 20 by default) caps sign-in
+  attempts per client address, but no account is ever locked. This is a known limitation,
+  listed in the architecture page.
 
 Reports about any of these are welcome as ordinary issues.
 

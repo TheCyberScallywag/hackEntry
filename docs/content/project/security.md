@@ -16,8 +16,16 @@ vulnerability, see
   never reads cookies.
 - `SIGNUP_ENABLED=false` closes account creation: the sign-up page and
   `POST /api/v1/auth/signup` answer 403, and existing accounts still sign in.
-- Failed sign-ins are audited and a burst of them is an audit check. There is no lock-out or
-  rate limit yet.
+- Failed sign-ins are audited and a burst of them is an audit check. There is no lock-out of
+  an account.
+- Changes are rate limited: one account may make `WRITE_LIMIT_PER_HOUR` (20 by default)
+  `POST`, `PUT`, `PATCH` and `DELETE` requests in any hour, across the web pages and the JSON
+  API together. A request made signed out, which includes every sign-in and sign-up attempt, is
+  counted against the client address instead. Past the limit the answer is 429 with a
+  `Retry-After` header, and the refusal is audited as `denied`. Reads and signing out are never
+  counted. The counts are held in the web process's memory, so a restart clears them. Behind a
+  proxy set `TRUST_PROXY_HEADERS=true`, or every signed-out visitor shares the proxy's address
+  and one count.
 
 ## Roles and tenants
 

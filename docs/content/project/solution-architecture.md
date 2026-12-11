@@ -1038,7 +1038,7 @@ flowchart LR
 | **AuraDB** | `python -m app.cli aura-push` then `aura-parity` (needs `AURA_*` credentials) |
 
 **Configuration** (env or `.env`): `DATA_DIR`, `ORG_NAMES`, `SESSION_TTL_HOURS`, `SIGNUP_ENABLED`,
-`COOKIE_SECURE`, `TRUST_PROXY_HEADERS`, `API_URL`, `PROJECTOR_INTERVAL_SECONDS`,
+`COOKIE_SECURE`, `TRUST_PROXY_HEADERS`, `WRITE_LIMIT_PER_HOUR`, `API_URL`, `PROJECTOR_INTERVAL_SECONDS`,
 `SEED_DEMO_ON_START`, `GRAPH_MAX_ROWS`, `INVITATION_REMINDER_DAYS`, `INVITATION_EXPIRY_DAYS`,
 `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS`, `EMAIL_FROM`, `PUBLIC_URL`, `AURA_URI` / `AURA_USERNAME` / `AURA_PASSWORD` / `AURA_DATABASE`, `APP_ENV`; for the assistants `AGENT_MODEL`, `AGENT_FALLBACK_MODEL`, `ANTHROPIC_API_KEY`, `AGENT_REQUEST_LIMIT`, `AGENT_TOOL_CALLS_LIMIT`, `AGENT_TOTAL_TOKENS_LIMIT`, `AGENT_TIMEOUT_SECONDS`, `AGENT_DAILY_RUNS`; and `LOGFIRE_TOKEN`, `LOGFIRE_INCLUDE_CONTENT`, `AUDIT_RETENTION_DAYS`. [Tooling](tooling.md) gives the
 default and meaning of each.
@@ -1096,4 +1096,4 @@ Details are in [verification.md](verification.md).
 | Mobile | Browser build served by nginx | Capacitor native builds, offline cache |
 | Observability | Logfire traces and counters; projection status | Metrics for outbox lag and Relate lock waits |
 | Assistants | JSON API, and the audit assistant in the console; verified with stand-in models only | Run the evals against a real model; add panels to the web pages and the mobile app |
-| Sign-in | Failed attempts are audited and a burst is a check | A lock-out or rate limit |
+| Sign-in | Failed attempts are audited and a burst is a check; the hourly limit on changes caps attempts per client address | A lock-out per account |

@@ -132,6 +132,9 @@ def sign_in() -> None:
     except httpx.HTTPError as error:
         st.error(f"API unreachable: {error}")
         return
+    if r.status_code == 429:
+        st.error(r.json().get("detail", "Too many attempts. Try again later."))
+        return
     if r.status_code != 200:
         st.error("Wrong email or password")
         return

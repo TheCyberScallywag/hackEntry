@@ -42,7 +42,7 @@ FAILED_SIGN_IN_BURST = 10
 
 def outcome_for(status: int) -> Outcome:
     """The audit outcome of an HTTP status."""
-    if status in (401, 403):
+    if status in (401, 403, 429):
         return "denied"
     if status >= 500:
         return "error"

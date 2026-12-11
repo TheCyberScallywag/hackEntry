@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -23,8 +24,8 @@ from app.brandkit import tokens_css
 from app.config import BRAND_DIR, ORG_ASSETS_DIR, Settings, get_settings
 from app.meta import get_meta
 from app.runtime import Runtime, bootstrap, build_runtime, chase_invitations
-from app.web import agents_api, api, onboarding_api, pages
-from app.web.deps import HERE, RT
+from app.web import agents_api, api, onboarding_api, pages, ratelimit
+from app.web.deps import HERE, RT, render
 from app.web.errors import register_errors
 
 log = logging.getLogger(__name__)
@@ -64,6 +65,25 @@ def _audit_request(rt: Runtime, request: Request, status: int) -> None:
         source="api" if api_call else "web",
         detail={"status": status},
     )
+
+
+def _over_limit(request: Request) -> Response | None:
+    """Count a change against its caller: None when it may go ahead, else the 429 to send."""
+    rt: Runtime = request.app.state.rt
+    limiter: ratelimit.WriteLimiter = request.app.state.write_limiter
+    wait = limiter.check(ratelimit.caller_key(request, rt))
+    if wait is None:
+        return None
+    detail = ratelimit.refusal_detail(limiter.limit, wait)
+    headers = {"Retry-After": str(max(1, round(wait)))}
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": detail}, status_code=429, headers=headers)
+    response = render(
+        request, "error.html", request.state.session, 429,
+        title="Too many changes", detail=detail,
+    )  # fmt: skip
+    response.headers.update(headers)
+    return response
 
 
 CHASE_EVERY_SECONDS = 3600  # unanswered invitations are counted in days
@@ -111,6 +131,7 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    app.state.write_limiter = ratelimit.WriteLimiter(settings.write_limit_per_hour)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     app.mount("/brand", StaticFiles(directory=BRAND_DIR / "images"), name="brand")
     app.mount("/org-assets", StaticFiles(directory=ORG_ASSETS_DIR), name="org-assets")
@@ -136,8 +157,13 @@ def create_app(settings: Settings | None = None, *, background: bool = True) -> 
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
         path = request.url.path
+        response = None
+        limited = request.method not in SAFE_METHODS and settings.write_limit_per_hour > 0
+        if limited and (request.method, path) not in ratelimit.EXEMPT:
+            response = await run_in_threadpool(_over_limit, request)
+        if response is None:
+            response = await call_next(request)
         response.headers.setdefault(
             "Content-Security-Policy", DOCS_CSP if path == "/api/docs" else PAGE_CSP
         )

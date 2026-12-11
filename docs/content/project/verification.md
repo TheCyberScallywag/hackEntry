@@ -163,7 +163,7 @@ reports the failing organisation.
   record only.
 - **Not built (out of scope for the slice):** availability and scheduling; reviewer invitations
   from the UI (roles are granted by the seed, a system admin or `app.cli grant-reviewer`); account
-  deletion and data export; rate limiting on sign-in (failed sign-ins are audited); email
+  deletion and data export; account lock-out on sign-in (failed sign-ins are audited, and attempts are rate limited per client address); email
   verification; assistant panels in the web pages and the mobile app; a native Capacitor build of the
   companion (only the web build was tested).
 - `examples/brands/neutral/` is the template's neutral brand kit. The app does not use it; a
