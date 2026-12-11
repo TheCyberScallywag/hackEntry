@@ -8,19 +8,38 @@ matrix; the [demo guide](demo-guide.md) lists an account in every state describe
 
 | Role | Scope | Can |
 |---|---|---|
-| System `admin` | everything | everything below, in every organisation; grant and revoke all roles; create organisations; projection replay; graph overview; the audit trail; see emails |
+| System `admin` | everything | everything below, in every organisation; grant and revoke all roles, system roles included; create organisations; projection health and replay; the whole graph; the whole audit trail (sign-ins included); see every account's email |
 | System `moderator` | all volunteers | the screening queue: approve, request more information, decline, suspend, reinstate (never their own account) |
-| `org_admin` | one organisation | review its project suggestions; withdraw projects and assign project leads; list and remove its volunteers; everything a project lead can do, for any of its projects; edit its onboarding workflow (steps and email templates) and confirm volunteers' steps |
+| `org_admin` | one organisation | what a system admin can do, held to that organisation: review its project suggestions; withdraw projects and assign project leads; list and remove its volunteers; everything a project lead can do, for any of its projects; edit its onboarding workflow (steps and email templates) and confirm volunteers' steps; grant and revoke its three roles; see the accounts of its volunteers and role holders, with their emails; its part of the graph; its part of the audit trail, with the checks and the audit assistant |
 | `reviewer` | one organisation | review its project suggestions and see coverage; withdraw active projects |
 | `team_coordinator` | one organisation | assign project leads; everything a project lead can do, for any of its projects (invite, accept, suspend, remove); list its volunteers. No reviewing, and no removing volunteers from the organisation |
 | Project lead | one project (the author by default; team coordinators and org admins assign it) | invite or pass over candidates; run the project's own team onboarding and confirm its steps; accept volunteers onto the team; suspend, reinstate or remove team members; mark the project completed and rate how each engagement went |
 | Volunteer | themselves | profile, joining organisations, submitting for vetting, answering invitations, leaving teams, suggesting projects once active (as a private draft first, if they wish), choosing which organisations may see a summary of their history |
 
-Roles come only from the seed, a system admin (API or console) or `python -m app.cli
-grant-reviewer`. Signup never grants a role. Every check happens on the server, against the
-organisation or project named in the request. An org admin holds the reviewer and team
-coordinator roles of their organisation without a separate grant; a reviewer is not a team
-coordinator, and a team coordinator is not a reviewer.
+Roles come only from the seed, a system admin (API or console), an org admin for the roles of
+their own organisation, or `python -m app.cli grant-reviewer`. Signup never grants a role. Every
+check happens on the server, against the organisation or project named in the request. An org
+admin holds the reviewer and team coordinator roles of their organisation without a separate
+grant; a reviewer is not a team coordinator, and a team coordinator is not a reviewer.
+
+### What an org admin shares with a system admin
+
+An org admin has a system admin's access, with one restriction: it stops at their own
+organisation. In the admin console they have the same *Users and roles*, *Audit* and *Graph*
+sections, each with a *Scope* that offers only the organisations they administer; over the API
+the same routes sit under `/admin/orgs/{org}/…`.
+
+| A system admin | An org admin, in their organisation |
+|---|---|
+| lists every account, with emails and all roles (`GET /admin/users`) | lists its opted-in volunteers and role holders, with emails and the roles they hold in it (`GET /admin/orgs/{org}/users`) |
+| grants and revokes every role | grants and revokes `org_admin`, `reviewer` and `team_coordinator` for it (`PUT/DELETE /admin/orgs/{org}/roles/{user}/{role}`); cannot remove their own `org_admin` role, as a system admin cannot remove their own |
+| reads the whole audit trail, role snapshot, usage and checks | reads the rows filed under it: its role changes, requests to its routes (refusals included) and assistant runs about it (`/admin/orgs/{org}/audit/*`) |
+| asks the audit assistant about the system | asks it about the organisation (`POST /agents/audit` with `org_id`) |
+| sees the whole graph, as counts and as a drawing | sees the organisation, its projects, onboarding steps, current volunteers and the engagements on its projects, with the shared catalogue of skills and causes (`/admin/orgs/{org}/graph`, `/graph/view`). Nothing that joins a volunteer to another organisation is in it |
+
+What has no organisation stays with system admins: system roles, creating organisations, the
+projection (its health and replay), sign-in events, and the list of every account. Vetting is
+done once for the whole network, so it stays with moderators and system admins.
 
 ## Volunteer onboarding
 
@@ -100,7 +119,8 @@ workflow, switched off.
   ([Mailpit](https://mailpit.axllent.org/)), which catches every message and delivers none: read
   them at <http://localhost:8025>. Any SMTP relay can take its place. With no `SMTP_HOST`
   (`uv run task web`) nothing is sent and the console shows the messages as not sent.
-- Org admins see recipients by name. Addresses are read only when a message is sent.
+- The list of sent emails names recipients; addresses are read only when a message is sent. (An
+  org admin sees the addresses of their organisation's people in *Users and roles*.)
 - The workflow is held in Relate as well as SQLite: each step is an `(:OnboardingStep)` node
   owned by its organisation and chained with `NEXT_STEP`, `onboarding_enabled` on the
   organisation says whether it is switched on, and a volunteer's place is an `AT_STEP` edge plus

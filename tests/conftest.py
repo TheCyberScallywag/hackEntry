@@ -70,7 +70,13 @@ def _observability() -> None:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path / "var", projector_interval_seconds=3600, _env_file=None)
+    # No write limit: one test makes more changes as one person than an hour allows.
+    return Settings(
+        data_dir=tmp_path / "var",
+        projector_interval_seconds=3600,
+        write_limit_per_hour=0,
+        _env_file=None,
+    )
 
 
 class Web:

@@ -45,8 +45,8 @@ def test_granting_a_role_twice_tells_nobody_twice(web: Web):
 
 
 def test_a_refused_role_change_is_audited_as_a_refusal(web: Web):
-    kofi = as_(web, "kofi")  # org admin, not a system admin
-    assert kofi.put(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/reviewer").status_code == 403
+    kofi = as_(web, "kofi")  # org admin of Cyber Scallywags, not of DataKind UK
+    assert kofi.put(f"/admin/orgs/{DK}/roles/{USERS['bryn']}/reviewer").status_code == 403
     assert events(web, action="role.") == []  # nothing was granted
     [refused] = events(web, outcome="denied")
     assert refused["action"] == "http.put" and refused["actor"] == "Kofi"
@@ -106,6 +106,77 @@ def test_only_system_admins_read_the_trail(web: Web, who: str):
     client = as_(web, who)
     for path in ("events", "rbac", "usage", "checks"):
         assert client.get(f"/admin/audit/{path}").status_code == 403
+
+
+def test_an_org_admin_reads_their_own_organisations_part_of_the_trail(web: Web):
+    sam, kofi = as_(web, "sam"), as_(web, "kofi")
+    assert sam.put(f"/admin/orgs/{DK}/roles/{USERS['dev']}/reviewer").status_code == 200
+    assert kofi.put(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/reviewer").status_code == 200
+    as_(web, "asha").get(f"/orgs/{CS}/volunteers")  # refused, at one of the organisation's routes
+    base = f"/admin/orgs/{CS}/audit"
+    trail = kofi.get(f"{base}/events").json()
+    assert trail and {e["org"] for e in trail} == {"Cyber Scallywags"}
+    assert [(e["actor"], e["target_id"]) for e in trail if e["action"] == "role.grant"] == [
+        ("Kofi", USERS["bryn"])
+    ]
+    [refused] = kofi.get(f"{base}/events", params={"outcome": "denied"}).json()
+    assert refused["actor"] == "Asha" and refused["target_id"].endswith("/volunteers")
+    assert kofi.get(f"{base}/events", params={"action": "auth."}).json() == []  # no sign-ins
+
+    snapshot = kofi.get(f"{base}/rbac").json()
+    assert snapshot["system_roles"] == []
+    [org] = snapshot["organisations"]
+    assert org["name"] == "Cyber Scallywags"
+    assert ("Bryn", "reviewer") in {(r["display_name"], r["role"]) for r in org["roles"]}
+
+    usage = kofi.get(f"{base}/usage", params={"days": 1}).json()
+    assert usage["outcomes"]["denied"] == 1
+    assert usage["most_refused"] == [
+        {"actor_id": USERS["asha"], "display_name": "Asha", "refusals": 1}
+    ]
+    assert {"action": "role.grant", "outcome": "ok", "events": 1} in usage["actions"]
+    assert all(not a["action"].startswith("auth.") for a in usage["actions"])
+    assert kofi.get(f"{base}/checks").json() == []  # nothing is wrong in Cyber Scallywags
+
+
+@pytest.mark.parametrize("path", ["events", "rbac", "usage", "checks"])
+def test_an_organisations_trail_is_for_its_admins(web: Web, path: str):
+    for who, org in (("kofi", DK), ("tomos", CS), ("priya", CS), ("mo", CS), ("asha", CS)):
+        assert as_(web, who).get(f"/admin/orgs/{org}/audit/{path}").status_code == 403, who
+    assert as_(web, "kofi").get(f"/admin/audit/{path}").status_code == 403  # the system's
+    assert as_(web, "sam").get(f"/admin/orgs/{CS}/audit/{path}").status_code == 200
+
+
+def test_an_organisations_checks_are_the_ones_about_it(web: Web):
+    sam, mo = as_(web, "sam"), as_(web, "mo")
+    sam.put(f"/admin/orgs/{DK}/roles/{USERS['dev']}/reviewer")
+    with web.rt.db.read() as conn:
+        version = conn.execute(
+            "SELECT status_version FROM users WHERE id = ?", (USERS["dev"],)
+        ).fetchone()[0]
+    r = mo.post(f"/moderation/volunteers/{USERS['dev']}/decision",
+                {"action": "suspend", "note": "Under review", "version": version})  # fmt: skip
+    assert r.status_code == 200, r.text
+    held = f"role-held-while-suspended:{USERS['dev']}:reviewer"
+    found = as_(web, "rhiannon").get(f"/admin/orgs/{DK}/audit/checks").json()
+    assert [c["id"] for c in found] == [held]  # and not the system's single admin
+    assert as_(web, "kofi").get(f"/admin/orgs/{CS}/audit/checks").json() == []
+    asha = as_(web, "asha")
+    for _ in range(audit.DENIAL_BURST):
+        asha.get(f"/orgs/{CS}/volunteers")
+    ids = [c["id"] for c in as_(web, "kofi").get(f"/admin/orgs/{CS}/audit/checks").json()]
+    assert ids == [f"repeated-refusals:{USERS['asha']}"]
+    assert [c["id"] for c in as_(web, "rhiannon").get(f"/admin/orgs/{DK}/audit/checks").json()] == [
+        held
+    ]
+
+
+def test_a_request_is_filed_under_an_organisation_only_when_the_url_names_one(web: Web):
+    asha = as_(web, "asha")
+    assert asha.put("/orgs/org_made_up/membership").status_code == 404
+    assert asha.get(f"/orgs/{CS}/volunteers").status_code == 403
+    by_status = {e["detail"]["status"]: e["org_id"] for e in events(web, action="http.")}
+    assert by_status == {404: None, 403: CS}  # a made-up ID is never stored
 
 
 def test_rbac_snapshot_lists_every_role_holder_without_contact_details(web: Web):

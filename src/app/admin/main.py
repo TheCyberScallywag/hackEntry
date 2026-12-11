@@ -6,8 +6,11 @@ API on every call:
   * org admin (or system admin): the organisation's suggestions, volunteers, candidates and teams
     (assign a project's lead; accept, suspend, reinstate or remove team members), its own
     onboarding workflow (steps and email templates) and each project's team onboarding
-  * system admin: users and roles, new organisations, projection health and the Relate graph,
-    as counts (System) and as a drawing of its model and its nodes (Graph)
+  * system admin: users and roles, new organisations, the audit, projection health and the Relate
+    graph, as counts (System) and as a drawing of its model and its nodes (Graph)
+  * org admin: the same Users and roles, Audit and Graph sections, held to one of their own
+    organisations (the *Scope* at the top of each). System roles, new organisations and the
+    projection stay with system admins.
 
 One function per tab. A list shows its rows from one call; the detail of a row is fetched only
 for the row that is selected, never for every row on every rerun.
@@ -86,11 +89,33 @@ def tabs_for(me: dict) -> list[str]:
     tabs = []
     if roles & {"admin", "moderator"}:
         tabs.append("Volunteer screening")
-    if any(o["org_admin"] for o in me["organisations"]):
+    org_admin = any(o["org_admin"] for o in me["organisations"])
+    if org_admin:
         tabs += ["Organisations", "Onboarding"]
+    if "admin" in roles or org_admin:
+        tabs += ["Users and roles", "Audit"]
     if "admin" in roles:
-        tabs += ["Users and roles", "Audit", "System", "Graph"]
+        tabs.append("System")
+    if "admin" in roles or org_admin:
+        tabs.append("Graph")
     return tabs
+
+
+WHOLE_SYSTEM = {"id": None, "name": "Whole system"}
+
+
+def admin_scope(me: dict, key: str) -> dict:
+    """What an admin section covers. A system admin starts with the whole system and may narrow
+    it to one organisation; an org admin chooses among their own organisations and never sees
+    further (the API refuses anything else)."""
+    options = [WHOLE_SYSTEM] if "admin" in me["system_roles"] else []
+    options += [o for o in me["organisations"] if o["org_admin"]]
+    return st.selectbox("Scope", options, format_func=lambda o: o["name"], key=key)
+
+
+def admin_base(scope: dict) -> str:
+    """Where a scope's admin routes start: `/admin`, or `/admin/orgs/{id}` for an organisation."""
+    return f"/admin/orgs/{scope['id']}" if scope["id"] else "/admin"
 
 
 # ------------------------------------------------------------------ sign in
@@ -106,6 +131,9 @@ def sign_in() -> None:
         r = client().request("POST", f"{API}/session", json={"email": email, "password": password})
     except httpx.HTTPError as error:
         st.error(f"API unreachable: {error}")
+        return
+    if r.status_code == 429:
+        st.error(r.json().get("detail", "Too many attempts. Try again later."))
         return
     if r.status_code != 200:
         st.error("Wrong email or password")
@@ -524,8 +552,38 @@ def onboarding_tab(me: dict) -> None:
             _workflow_templates(base, flow)
 
 
-# ------------------------------------------------------------------ system admin
+# ------------------------------------------------------------------ system and org admins
+ORG_ROLES = ("org_admin", "reviewer", "team_coordinator")
+
+
+def _org_users(org: dict) -> None:
+    """One organisation's people and its three roles, for its admins."""
+    users = call("GET", f"/admin/orgs/{org['id']}/users")
+    st.caption(
+        "Everyone who volunteers with the organisation or holds one of its roles. Someone else "
+        "appears here once they join it."
+    )
+    st.dataframe(
+        pd.DataFrame([{**u, "roles": ", ".join(u["roles"])} for u in users]),
+        hide_index=True,
+        width="stretch",
+    )
+    if not users:
+        return
+    with st.form("org-roles"):
+        who = st.selectbox("User", users, format_func=lambda u: u["display_name"])
+        role = st.selectbox("Role", ORG_ROLES, format_func=lambda r: r.replace("_", " "))
+        grant = st.radio("Change", ["grant", "revoke"], horizontal=True)
+        if st.form_submit_button("Apply"):
+            act("Role", "PUT" if grant == "grant" else "DELETE",
+                f"/admin/orgs/{org['id']}/roles/{who['id']}/{role}")  # fmt: skip
+
+
 def users_tab(me: dict) -> None:
+    scope = admin_scope(me, "users-scope")
+    if scope["id"]:
+        _org_users(scope)
+        return
     users = call("GET", "/admin/users")
     st.dataframe(
         pd.DataFrame(
@@ -546,11 +604,7 @@ def users_tab(me: dict) -> None:
     choices = [
         (f"system: {role}", f"/system-roles/{role}", None) for role in ("admin", "moderator")
     ]
-    choices += [
-        (f"{o['name']}: {role}", f"/{role}", o["id"])
-        for o in orgs
-        for role in ("org_admin", "reviewer", "team_coordinator")
-    ]
+    choices += [(f"{o['name']}: {role}", f"/{role}", o["id"]) for o in orgs for role in ORG_ROLES]
     with st.form("roles"):
         who = st.selectbox("User", users, format_func=lambda u: u["display_name"])
         _label, suffix, org_id = st.selectbox("Role", choices, format_func=lambda c: c[0])
@@ -581,7 +635,12 @@ def system_tab() -> None:
         act("Replay", "POST", "/admin/projection/replay")
     if status["items"]:
         st.dataframe(pd.DataFrame(status["items"]), width="stretch")
-    graph = call("GET", "/admin/graph")
+    _graph_overview("/admin")
+
+
+def _graph_overview(base: str) -> None:
+    """The graph as counts, and who is eligible for what: all of it, or one organisation's."""
+    graph = call("GET", f"{base}/graph")
     g1, g2 = st.columns(2)
     g1.dataframe(pd.DataFrame(graph["labels"]), hide_index=True, width="stretch")
     g2.dataframe(pd.DataFrame(graph["relationships"]), hide_index=True, width="stretch")
@@ -621,13 +680,22 @@ def graph_page(mode: str, nodes: list[dict], edges: list[dict]) -> str:
     return GRAPH_PAGE.read_text(encoding="utf-8").replace("__PAYLOAD__", payload)
 
 
-def graph_tab() -> None:
+def graph_tab(me: dict) -> None:
     """The Relate graph drawn: its model, or the nodes themselves. The tables under the drawing
-    hold the same rows, for reading without it."""
+    hold the same rows, for reading without it. Scoped to an organisation, it is that
+    organisation's part of the graph, followed by the counts a system admin finds under System."""
+    scope = admin_scope(me, "graph-scope")
+    _graph_drawing(admin_base(scope))
+    if scope["id"]:
+        st.subheader("Counts")
+        _graph_overview(admin_base(scope))
+
+
+def _graph_drawing(base: str) -> None:
     show = st.radio("Show", list(GRAPH_VIEWS), horizontal=True, key="graph-show")
     st.caption(GRAPH_VIEWS[show])
     chosen = st.session_state.get("graph-labels") if show == "Nodes" else None
-    view = call("GET", "/admin/graph/view", params={"label": chosen} if chosen else None)
+    view = call("GET", f"{base}/graph/view", params={"label": chosen} if chosen else None)
     counts = {row["label"]: row["nodes"] for row in view["labels"]}
     if show == "Model":
         nodes = [
@@ -681,10 +749,13 @@ AUDIT_FILTERS = {
 }
 
 
-def audit_tab() -> None:
-    """Who can do what, how the application is used, and what the checks found."""
+def audit_tab(me: dict) -> None:
+    """Who can do what, how the application is used, and what the checks found: for the whole
+    system, or for one organisation."""
+    scope = admin_scope(me, "audit-scope")
+    base = admin_base(scope) + "/audit"
     days = st.selectbox("Period (days)", [7, 1, 30, 90])
-    usage = call("GET", "/admin/audit/usage", params={"days": days})
+    usage = call("GET", f"{base}/usage", params={"days": days})
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Allowed", usage["outcomes"]["ok"])
     c2.metric("Refused", usage["outcomes"]["denied"])
@@ -692,7 +763,7 @@ def audit_tab() -> None:
     c4.metric("Errors", usage["outcomes"]["error"])
 
     st.subheader("Checks")
-    checks = call("GET", "/admin/audit/checks", params={"days": days})
+    checks = call("GET", f"{base}/checks", params={"days": days})
     if checks:
         st.dataframe(
             pd.DataFrame([{k: c[k] for k in ("severity", "title", "evidence")} for c in checks]),
@@ -701,9 +772,11 @@ def audit_tab() -> None:
     else:
         st.success("No findings.")
     if st.button("Ask the audit assistant", key="audit-assistant"):
-        run = call("POST", "/agents/audit", json={"days": days})
-        st.session_state["audit_report"] = run["output"]
-    if report := st.session_state.get("audit_report"):
+        run = call("POST", "/agents/audit", json={"days": days, "org_id": scope["id"]})
+        st.session_state["audit_report"] = (scope["id"], run["output"])
+    held = st.session_state.get("audit_report")
+    if held and held[0] == scope["id"]:  # a report is about the scope it was asked for
+        report = held[1]
         st.write(f"**{report['overall'].replace('_', ' ').title()}.** {report['summary']}")
         for item in report["findings"]:
             st.markdown(
@@ -714,7 +787,7 @@ def audit_tab() -> None:
             st.caption(note)
 
     st.subheader("Who holds which role")
-    roles = call("GET", "/admin/audit/rbac")
+    roles = call("GET", f"{base}/rbac")
     holders = [
         {"scope": "system", "name": r["display_name"], "role": r["role"],
          "account": r["status"], "granted": r["granted_at"]}
@@ -738,11 +811,13 @@ def audit_tab() -> None:
         )  # fmt: skip
 
     st.subheader("Audit trail")
-    shown = st.selectbox("Show", list(AUDIT_FILTERS))
+    # A sign-in belongs to no organisation, so an organisation's trail has none to show.
+    filters = [f for f in AUDIT_FILTERS if not (scope["id"] and f == "Sign-ins")]
+    shown = st.selectbox("Show", filters)
     params = {"action": AUDIT_FILTERS[shown], "limit": 200}
     if shown == "Refusals":
         params["outcome"] = "denied"
-    events = call("GET", "/admin/audit/events", params=params)
+    events = call("GET", f"{base}/events", params=params)
     st.dataframe(
         pd.DataFrame(
             [
@@ -804,9 +879,9 @@ def main() -> None:
         "Organisations": lambda: organisations_tab(me),
         "Onboarding": lambda: onboarding_tab(me),
         "Users and roles": lambda: users_tab(me),
-        "Audit": audit_tab,
+        "Audit": lambda: audit_tab(me),
         "System": system_tab,
-        "Graph": graph_tab,
+        "Graph": lambda: graph_tab(me),
     }
     # One section at a time: st.tabs would run every section's API calls on every click.
     name = st.sidebar.radio("Section", names)

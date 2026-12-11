@@ -279,6 +279,71 @@ def test_only_system_admins_manage_roles_organisations_and_projection(web: Web):
     assert {"type": "ON_TEAM", "relationships": 17} in graph["relationships"]
 
 
+# ------------------------------------------------------------------ org admin, as an admin
+def test_an_org_admin_manages_the_roles_of_their_own_organisation(web: Web):
+    kofi, bryn = as_(web, "kofi"), as_(web, "bryn")  # Kofi: org admin of Cyber Scallywags
+    role = f"/admin/orgs/{CS}/roles/{USERS['bryn']}"
+    assert bryn.get(f"/orgs/{CS}/submissions").status_code == 403
+    assert kofi.put(f"{role}/reviewer").status_code == 200
+    assert bryn.get(f"/orgs/{CS}/submissions").status_code == 200
+    assert any("given the reviewer role for Cyber Scallywags" in m for m in bryn.messages())
+    assert kofi.delete(f"{role}/reviewer").status_code == 200
+    assert bryn.get(f"/orgs/{CS}/submissions").status_code == 403
+    assert kofi.put(f"{role}/janitor").status_code == 422
+
+    # only their own organisation, and never a system role or a new organisation
+    assert kofi.put(f"/admin/orgs/{DK}/roles/{USERS['bryn']}/reviewer").status_code == 403
+    assert kofi.delete(f"/admin/orgs/{DK}/roles/{USERS['rhiannon']}/org_admin").status_code == 403
+    assert kofi.put(f"/admin/users/{USERS['bryn']}/system-roles/moderator").status_code == 403
+    assert kofi.post("/admin/orgs", {"key": "kofi-org", "name": "Kofi's"}).status_code == 403
+    # a reviewer or team coordinator of the organisation grants nothing
+    for lesser in ("tomos", "priya"):
+        assert as_(web, lesser).put(f"{role}/reviewer").status_code == 403
+
+
+def test_an_org_admin_can_hand_on_the_role_but_not_drop_it_themselves(web: Web):
+    kofi, bryn = as_(web, "kofi"), as_(web, "bryn")
+    mine = f"/admin/orgs/{CS}/roles/{USERS['kofi']}/org_admin"
+    r = kofi.delete(mine)
+    assert r.status_code == 422 and "your own org admin role" in r.json()["detail"]
+    assert kofi.put(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/org_admin").status_code == 200
+    assert bryn.delete(mine).status_code == 200  # a second admin can; so can a system admin
+    assert kofi.get(f"/admin/orgs/{CS}/users").status_code == 403  # checked on every request
+    assert (
+        as_(web, "sam").delete(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/org_admin").status_code
+        == 200
+    )
+
+
+def test_an_org_admin_sees_the_accounts_of_their_own_organisation(web: Web):
+    kofi = as_(web, "kofi")
+    people = {p["display_name"]: p for p in kofi.get(f"/admin/orgs/{CS}/users").json()}
+    assert people["Kofi"]["roles"] == ["org_admin"] and people["Tomos"]["roles"] == ["reviewer"]
+    assert people["Bryn"] == {
+        "id": USERS["bryn"], "display_name": "Bryn", "email": "bryn@cyberscallywags.uk",
+        "status": "active", "created_at": people["Bryn"]["created_at"], "volunteer": True,
+        "roles": [],
+    }  # fmt: skip
+    with web.rt.db.read() as conn:
+        members = {
+            r[0]
+            for r in conn.execute(
+                "SELECT user_id FROM memberships WHERE org_id = ? AND opted_in = 1 UNION "
+                "SELECT user_id FROM org_roles WHERE org_id = ?",
+                (CS, CS),
+            )
+        }
+    assert {p["id"] for p in people.values()} == members  # nobody from outside it
+    # a role in another organisation is not theirs to see: Rhiannon administers DataKind UK
+    assert "org_admin" not in people.get("Rhiannon", {"roles": []})["roles"]
+    assert kofi.get(f"/admin/orgs/{DK}/users").status_code == 403
+    assert kofi.get("/admin/users").status_code == 403  # every account is still a system admin's
+    for lesser in ("tomos", "priya", "bryn", "mo"):
+        assert as_(web, lesser).get(f"/admin/orgs/{CS}/users").status_code == 403
+    assert as_(web, "sam").get(f"/admin/orgs/{CS}/users").status_code == 200
+    assert kofi.get("/admin/orgs/org_nowhere/users").status_code == 404
+
+
 # ------------------------------------------------------------------ project onboarding
 def test_project_onboarding_notifies_each_phase(web: Web):
     draft = {

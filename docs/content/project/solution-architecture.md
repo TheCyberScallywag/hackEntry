@@ -451,9 +451,9 @@ want to learn.
 |---|---|---|---|
 | **System admin** | All organisations | Another admin, or the seed | Everything: users, roles, organisations, projection health, the graph, emails |
 | **Moderator** | System | System admin | Vet volunteers: approve, request info, decline, suspend, reinstate (never themselves) |
-| **Org admin** | Their organisation | System admin | Everything the reviewer and the team coordinator can do, plus: list and remove volunteers, edit the organisation's onboarding workflow and email templates, confirm its steps |
-| **Reviewer** | Their organisation | System admin | Review suggestions, see coverage, withdraw active projects |
-| **Team coordinator** | Their organisation | System admin | Assign project leads; everything a project lead can do, for any of its projects; list its volunteers (to choose a lead). No reviewing, and no removing volunteers from the organisation |
+| **Org admin** | Their organisation | System admin, or an org admin of the organisation | A system admin's access, held to the organisation. Everything the reviewer and the team coordinator can do, plus: list and remove volunteers, edit the organisation's onboarding workflow and email templates, confirm its steps, grant and revoke its roles, see its accounts with their emails, its part of the graph and its part of the audit trail |
+| **Reviewer** | Their organisation | System admin or org admin | Review suggestions, see coverage, withdraw active projects |
+| **Team coordinator** | Their organisation | System admin or org admin | Assign project leads; everything a project lead can do, for any of its projects; list its volunteers (to choose a lead). No reviewing, and no removing volunteers from the organisation |
 | **Project lead** | One project | Author by default; reassigned by a team coordinator or org admin | Invite or pass over candidates from the ranked list, reopen closed placements, run the project's team onboarding, accept, suspend, reinstate and remove team members, mark the project completed and rate each engagement. On their own team automatically |
 | **Volunteer** | Self | Signup | Edit profile, join organisations, suggest projects, answer invitations, leave teams, switch history sharing on or off per organisation |
 
@@ -479,10 +479,14 @@ with a plain-language reason. A project, submission or placement the user can't 
 | Remove a volunteer from the organisation | | | | | own org | | ✔ |
 | Edit the organisation's onboarding workflow and email templates | | | | | own org | | ✔ |
 | Vet volunteers | | | | | | ✔ | ✔ |
-| Grant roles, create organisations, replay the outbox, read the audit trail | | | | | | | ✔ |
+| Grant and revoke the organisation's roles; see its accounts with emails | | | | | own org | | ✔ |
+| Read the audit trail, role snapshot, usage and checks; ask the audit assistant | | | | | own org | | ✔ |
+| See the graph, as counts and as a drawing | | | | | own org's part | | ✔ |
+| Grant system roles, create organisations, see projection health and replay the outbox | | | | | | | ✔ |
 
-An org admin holds the reviewer and team coordinator roles of their organisation without a
-separate grant. A reviewer is not a team coordinator, and a team coordinator is not a reviewer.
+An org admin has a system admin's access held to their own organisation
+([what the two share](roles-and-onboarding.md#what-an-org-admin-shares-with-a-system-admin)),
+and holds its reviewer and team coordinator roles without a separate grant. A reviewer is not a team coordinator, and a team coordinator is not a reviewer.
 
 ---
 
@@ -738,7 +742,7 @@ checks the caller's role. With no `AGENT_MODEL` they are switched off and nothin
 | `project-review` | the organisation's reviewers | the suggestion and its review history, active projects | nothing |
 | `match-shortlist` | the project's lead side | the project, its team, the graph's ranked candidates | an invitation |
 | `match-explainer` | a volunteer, own matches | own matches and exclusions; where else a skill they offer is needed | nothing |
-| `audit` | system admins | role holders, usage figures, checks, audit events | nothing |
+| `audit` | system admins; org admins for their own organisation | role holders, usage figures, checks, audit events | nothing |
 
 ```mermaid
 sequenceDiagram
@@ -790,7 +794,8 @@ trail and the role tables the application derives **checks** it can prove: a sus
 declined account that still holds a role, an organisation with no admin, a single system admin,
 an account refused repeatedly, a burst of failed sign-ins, a self-granted role, an assistant that
 keeps failing. System admins read all of this in the console's Audit section or under
-`/admin/audit/*`; `python -m app.cli audit` prints the checks. `agent_runs` holds one row per
+`/admin/audit/*`, and an org admin reads their own organisation's part of it under
+`/admin/orgs/{org}/audit/*`; `python -m app.cli audit` prints the checks. `agent_runs` holds one row per
 assistant run: who, which assistant, tokens, tools called, how it ended, and its trace ID.
 
 ### 7.9 Observability and evaluation
@@ -834,7 +839,8 @@ or by the other side, and each optionally announced by an email.
   announces. The web process delivers the queue over SMTP in its background loop, retrying a
   failure five times with a growing delay. With no `SMTP_HOST` nothing is sent and the row is
   marked `not_configured`. In Compose the relay is Mailpit, which delivers nothing onwards.
-- Org admins see recipients by name; the address is read only when the message is sent.
+- The list of sent emails shows recipients by name; the address is read only when the message is
+  sent.
 - Steps and progress are projected to Relate through the same outbox as everything else
   (`OnboardingStep` nodes, `NEXT_STEP`, `AT_STEP`, `COMPLETED_STEP`). The onboarding assistant
   reads them there. Templates and addresses stay in SQLite.
@@ -890,8 +896,8 @@ graph busy or assistants not configured, 429 assistant quota used, 502 assistant
 | **moderation** | `GET /moderation/volunteers` · `GET /moderation/volunteers/{uid}` · `POST /moderation/volunteers/{uid}/decision` |
 | **onboarding** | `GET /me/onboarding` · `POST /orgs/{org}/onboarding/steps/{step}/complete` · `GET/PUT /orgs/{org}/onboarding` · `POST /orgs/{org}/onboarding/steps` · `PUT/DELETE /orgs/{org}/onboarding/steps/{step}` · `POST .../steps/{step}/move` · `POST /orgs/{org}/onboarding/templates` · `PUT/DELETE .../templates/{template}` · `POST .../templates/preview` · `POST .../templates/{template}/test` · `GET /orgs/{org}/onboarding/volunteers` · `POST .../volunteers/{uid}/steps/{step}/complete` · `GET /orgs/{org}/onboarding/emails`; and the same steps and volunteers routes for a project's team onboarding under `/orgs/{org}/projects/{pid}/onboarding` |
 | **assistants** | `GET /agents` · `POST /agents/volunteer-onboarding` · `POST /agents/project-scoping` · `POST /agents/project-review` · `POST /agents/match-shortlist` · `POST /agents/match-explainer` · `POST /agents/audit` · `POST /agents/runs/{run}/approval` · `GET /agents/runs` · `GET /agents/runs/{run}` |
-| **audit** | `GET /admin/audit/events` · `GET /admin/audit/rbac` · `GET /admin/audit/usage` · `GET /admin/audit/checks` |
-| **admin** | `GET /admin/users` · `PUT/DELETE /admin/users/{uid}/system-roles/{role}` · `PUT/DELETE /admin/orgs/{org}/roles/{uid}/{role}` · `POST /admin/orgs` · `GET /admin/projection` · `POST /admin/projection/replay` · `GET /admin/graph` · `GET /admin/graph/view` |
+| **audit** | `GET /admin/audit/events` · `GET /admin/audit/rbac` · `GET /admin/audit/usage` · `GET /admin/audit/checks` · the same four under `/admin/orgs/{org}/audit/` |
+| **admin** | `GET /admin/users` · `PUT/DELETE /admin/users/{uid}/system-roles/{role}` · `PUT/DELETE /admin/orgs/{org}/roles/{uid}/{role}` · `POST /admin/orgs` · `GET /admin/projection` · `POST /admin/projection/replay` · `GET /admin/graph` · `GET /admin/graph/view` · `GET /admin/orgs/{org}/users` · `GET /admin/orgs/{org}/graph` · `GET /admin/orgs/{org}/graph/view` |
 
 All paths are prefixed with `/api/v1`. There are 100 endpoints; [the API, assistants and
 audit](api.md) has examples and the error codes in full.
@@ -1032,7 +1038,7 @@ flowchart LR
 | **AuraDB** | `python -m app.cli aura-push` then `aura-parity` (needs `AURA_*` credentials) |
 
 **Configuration** (env or `.env`): `DATA_DIR`, `ORG_NAMES`, `SESSION_TTL_HOURS`, `SIGNUP_ENABLED`,
-`COOKIE_SECURE`, `TRUST_PROXY_HEADERS`, `API_URL`, `PROJECTOR_INTERVAL_SECONDS`,
+`COOKIE_SECURE`, `TRUST_PROXY_HEADERS`, `WRITE_LIMIT_PER_HOUR`, `API_URL`, `PROJECTOR_INTERVAL_SECONDS`,
 `SEED_DEMO_ON_START`, `GRAPH_MAX_ROWS`, `INVITATION_REMINDER_DAYS`, `INVITATION_EXPIRY_DAYS`,
 `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS`, `EMAIL_FROM`, `PUBLIC_URL`, `AURA_URI` / `AURA_USERNAME` / `AURA_PASSWORD` / `AURA_DATABASE`, `APP_ENV`; for the assistants `AGENT_MODEL`, `AGENT_FALLBACK_MODEL`, `ANTHROPIC_API_KEY`, `AGENT_REQUEST_LIMIT`, `AGENT_TOOL_CALLS_LIMIT`, `AGENT_TOTAL_TOKENS_LIMIT`, `AGENT_TIMEOUT_SECONDS`, `AGENT_DAILY_RUNS`; and `LOGFIRE_TOKEN`, `LOGFIRE_INCLUDE_CONTENT`, `AUDIT_RETENTION_DAYS`. [Tooling](tooling.md) gives the
 default and meaning of each.
@@ -1090,4 +1096,4 @@ Details are in [verification.md](verification.md).
 | Mobile | Browser build served by nginx | Capacitor native builds, offline cache |
 | Observability | Logfire traces and counters; projection status | Metrics for outbox lag and Relate lock waits |
 | Assistants | JSON API, and the audit assistant in the console; verified with stand-in models only | Run the evals against a real model; add panels to the web pages and the mobile app |
-| Sign-in | Failed attempts are audited and a burst is a check | A lock-out or rate limit |
+| Sign-in | Failed attempts are audited and a burst is a check; the hourly limit on changes caps attempts per client address | A lock-out per account |

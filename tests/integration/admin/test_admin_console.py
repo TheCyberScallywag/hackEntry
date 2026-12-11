@@ -206,12 +206,13 @@ def test_tabs_follow_roles(console):
             "Graph",
         ),
         "mo": ("Volunteer screening",),
-        "rhiannon": ("Organisations", "Onboarding"),
+        "rhiannon": ("Organisations", "Onboarding", "Users and roles", "Audit", "Graph"),
+        "tomos": (),  # a reviewer manages nothing here
     }
     for key, tabs in expected.items():
         sign_in(console, key)
         assert run() is False
-        assert dict(st.drawn)["sections"] == tabs, key
+        assert dict(st.drawn).get("sections", ()) == tabs, key
         assert st.text("error") == ""
     sign_in(console, "asha")
     assert run() is False and "sections" not in dict(st.drawn)
@@ -321,6 +322,83 @@ def test_users_tab_grants_roles_and_creates_an_organisation(console, web: Web):
     st.clicked = {"Create"}
     st.typed = {"Key (lower-case, hyphens)": "new-org", "Name": "New Org", "Description": "Demo"}
     assert run() is True and st.session_state["flash"] == ("success", "Organisation: done")
+
+
+def test_an_org_admin_manages_their_organisations_roles_from_the_users_tab(console, web: Web):
+    admin, st, run = console
+    sign_in(console, "kofi", "Users and roles")
+    bryn = USERS["bryn"]
+    assert run() is False and st.text("error") == ""
+    assert admin.calls == [("GET", "/me"), ("GET", f"/admin/orgs/{CS}/users")]
+    [people] = [args[0] for name, args in st.drawn if name == "dataframe"]
+    assert {"display_name": "Kofi", "roles": "org_admin"}.items() <= (
+        next(p for p in people if p["display_name"] == "Kofi").items()
+    )
+    st.choices = {
+        "User": lambda users: next(u for u in users if u["id"] == bryn),
+        "Role": "team_coordinator",
+    }
+    st.clicked = {"Apply"}
+    assert run() is True and st.session_state["flash"] == ("success", "Role: done")
+
+    def roles() -> list[tuple]:
+        with web.rt.db.read() as conn:
+            return [
+                tuple(r)
+                for r in conn.execute(
+                    "SELECT org_id, role FROM org_roles WHERE user_id = ?", (bryn,)
+                )
+            ]
+
+    assert roles() == [(CS, "team_coordinator")]
+    st.choices["Change"] = "revoke"
+    assert run() is True and roles() == []
+    # nothing on the page reaches a system role or a new organisation
+    st.clicked = {"Create"}
+    assert run() is False and not [c for c in admin.calls if c[0] != "GET"]
+
+
+def test_an_org_admin_reads_their_organisations_audit_and_graph(console, web: Web):
+    admin, st, run = console
+    as_(web, "asha").get(f"/orgs/{CS}/volunteers")  # refused in Kofi's organisation
+    as_(web, "asha").get(f"/orgs/{DK}/volunteers")  # and in someone else's
+    sign_in(console, "kofi", "Audit")
+    st.choices = {"Show": "Refusals"}
+    assert run() is False and st.text("error") == ""
+    assert ("Refused", 1) in [args for name, args in st.drawn if name == "metric"]
+    tables = [args[0] for name, args in st.drawn if name == "dataframe"]
+    holders = next(t for t in tables if t and "scope" in t[0])
+    assert {h["scope"] for h in holders} == {"Cyber Scallywags"}
+    trail = next(t for t in tables if t and "outcome" in t[0])
+    assert [(e["who"], e["outcome"], e["organisation"]) for e in trail] == [
+        ("Asha", "denied", "Cyber Scallywags")
+    ]
+    assert {path for _method, path in admin.calls} == {
+        "/me", *(f"/admin/orgs/{CS}/audit/{part}" for part in ("usage", "checks", "rbac", "events"))
+    }  # fmt: skip
+
+    st.section = "Graph"
+    st.choices = {"Show": "Nodes"}
+    assert run() is False and st.text("error") == ""
+    (page,) = [args[0] for name, args in st.drawn if name == "iframe"]
+    graph = _payload(page)
+    assert [n["caption"] for n in graph["nodes"] if n["label"] == "Organisation"] == [
+        "Cyber Scallywags"
+    ]
+    assert {path for _method, path in admin.calls} == {
+        "/me", f"/admin/orgs/{CS}/graph/view", f"/admin/orgs/{CS}/graph",
+    }  # fmt: skip
+    inspection = [args[0] for name, args in st.drawn if name == "dataframe"][-1]
+    assert {row["organisation"] for row in inspection} == {"Cyber Scallywags"}
+
+
+def test_a_system_admin_can_narrow_a_section_to_one_organisation(console):
+    admin, st, run = console
+    sign_in(console, "sam", "Audit")
+    st.choices = {"Scope": lambda scopes: next(s for s in scopes if s["name"] == "DataKind UK")}
+    assert run() is False and st.text("error") == ""
+    assert ("GET", f"/admin/orgs/{DK}/audit/events") in admin.calls
+    assert not [c for c in admin.calls if c[1].startswith("/admin/audit")]
 
 
 def test_system_tab_shows_projection_and_graph_and_replays(console):

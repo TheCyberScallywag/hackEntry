@@ -202,7 +202,7 @@ def test_tabs_follow_roles(console):
             "Graph",
         ),
         "mo": ("Volunteer screening",),
-        "rhiannon": ("Organisations", "Onboarding"),
+        "rhiannon": ("Organisations", "Onboarding", "Users and roles", "Audit", "Graph"),
     }
     for key, tabs in expected.items():
         sign_in(console, key)

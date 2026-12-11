@@ -51,7 +51,7 @@ from app.services.profile import (
     skill_state,
     update_profile,
 )
-from app.services.roles import list_users, set_org_role, set_system_role
+from app.services.roles import list_org_users, list_users, set_org_role, set_system_role
 from app.services.submissions import (
     PROJECT_STATES,
     REVIEW_ACTIONS,
@@ -115,6 +115,7 @@ __all__ = [
     "get_org",
     "get_profile",
     "get_submission",
+    "list_org_users",
     "list_users",
     "load_actor",
     "load_directory",

@@ -653,7 +653,7 @@ def vet(user_id: str, body: m.VetIn, request: Request, session: Api) -> m.Status
     return {"status": status}
 
 
-# ------------------------------------------------------------------ system admin
+# ------------------------------------------------------------------ system and org admins
 @router.get("/admin/users", tags=["admin"])
 def admin_users(request: Request, session: Api) -> list[m.AdminUser]:
     return services.list_users(_rt(request).db, session.user_id)
@@ -671,10 +671,17 @@ def revoke_system_role(user_id: str, role: str, request: Request, session: Api) 
     return {"revoked": role}
 
 
+@router.get("/admin/orgs/{org_id}/users", tags=["admin"])
+def org_users(org_id: str, request: Request, session: Api) -> list[m.OrgUser]:
+    """One organisation's volunteers and role holders, with their emails (its admins)."""
+    return services.list_org_users(_rt(request).db, session.user_id, org_id)
+
+
 @router.put("/admin/orgs/{org_id}/roles/{user_id}/{role}", tags=["admin"])
 def grant_org_role(
     org_id: str, user_id: str, role: str, request: Request, session: Api
 ) -> m.Granted:
+    """Grant one of an organisation's roles: a system admin, or an admin of that organisation."""
     services.set_org_role(_rt(request).db, session.user_id, org_id, user_id, role, granted=True)
     return {"granted": role}
 
@@ -712,15 +719,25 @@ def projection_replay(request: Request, session: Api) -> m.Replayed:
     return {"done": result.done, "failed": result.failed}
 
 
-@router.get("/admin/graph", tags=["admin"])
-def graph_overview(request: Request, session: Api) -> m.GraphOverview:
-    """Label and relationship counts plus the org → project → skill → volunteer inspection."""
-    rt = _rt(request)
-    services.require_admin(rt.db, session.user_id)
+def _org_scope(tx, org_id: str) -> dict:
+    """The parameters that hold a graph read to one organisation (cypher.ORG_SCOPE)."""
+    ids = [org_id]
+    for statement in cypher.ORG_SCOPE.values():
+        ids += [row["id"] for row in tx.read(statement, {"org": org_id})]
+    return {"ids": ids, "shared": list(cypher.SHARED_LABELS)}
+
+
+def _graph_overview(rt, org_id: str | None = None) -> dict:
     with rt.graph.reader() as tx:
-        labels = tx.read(cypher.COUNT_LABELS)
-        rels = tx.read(cypher.COUNT_RELATIONSHIPS)
-        inspect = tx.read(cypher.INSPECT)
+        if org_id is None:
+            labels = tx.read(cypher.COUNT_LABELS)
+            rels = tx.read(cypher.COUNT_RELATIONSHIPS)
+            inspect = tx.read(cypher.INSPECT)
+        else:
+            scope = _org_scope(tx, org_id)
+            labels = tx.read(cypher.ORG_COUNT_LABELS, scope)
+            rels = tx.read(cypher.ORG_COUNT_RELATIONSHIPS, scope)
+            inspect = tx.read(cypher.ORG_INSPECT, {"org": org_id})
     with rt.db.read() as conn:
         names = dict(conn.execute("SELECT id, display_name FROM users").fetchall())
     for row in inspect:
@@ -728,9 +745,25 @@ def graph_overview(request: Request, session: Api) -> m.GraphOverview:
     return {"labels": labels, "relationships": rels, "inspect": inspect}
 
 
+@router.get("/admin/graph", tags=["admin"])
+def graph_overview(request: Request, session: Api) -> m.GraphOverview:
+    """Label and relationship counts plus the org → project → skill → volunteer inspection."""
+    rt = _rt(request)
+    services.require_admin(rt.db, session.user_id)
+    return _graph_overview(rt)
+
+
+@router.get("/admin/orgs/{org_id}/graph", tags=["admin"])
+def org_graph_overview(org_id: str, request: Request, session: Api) -> m.GraphOverview:
+    """The same counts and inspection for one organisation's part of the graph (its admins)."""
+    rt = _rt(request)
+    services.require_access(rt.db, session.user_id, org_id, role="org_admin")
+    return _graph_overview(rt, org_id)
+
+
 def _caption(label: str, props: dict, names: dict[str, str]) -> str:
     """What a node is called on the admin's picture of the graph. A volunteer is an opaque ID
-    in the graph; the name comes from SQLite, for the system admin only."""
+    in the graph; the name comes from SQLite, for the admins who may see that volunteer."""
     if label == "Volunteer":
         return names.get(props["id"], props["id"])
     if label == "Engagement":
@@ -738,25 +771,24 @@ def _caption(label: str, props: dict, names: dict[str, str]) -> str:
     return str(props.get("name") or props.get("title") or props["id"])
 
 
-@router.get("/admin/graph/view", tags=["admin"])
-def graph_view(
-    request: Request, session: Api, label: Annotated[list[str] | None, Query()] = None
-) -> m.GraphView:
-    """The graph as nodes and relationships, for the admin console to draw: the model (which
-    label is joined to which) and the nodes of the chosen labels, every label when none is
-    chosen. A choice with more rows than the store's bound comes back empty and `too_large`."""
-    rt = _rt(request)
-    services.require_admin(rt.db, session.user_id)
+def _graph_view(rt, label: list[str] | None, org_id: str | None = None) -> dict:
     if unknown := sorted(set(label or ()) - set(cypher.LABELS)):
         raise services.Invalid(f"Unknown label: {', '.join(unknown)}")
     shown = [name for name in cypher.LABELS if not label or name in label]
-    too_large = False
+    labels, model, nodes, rels, too_large = [], [], [], [], False
     with rt.graph.reader() as tx:
-        labels = tx.read(cypher.COUNT_LABELS)
-        model = tx.read(cypher.GRAPH_MODEL)
         try:
-            nodes = tx.read(cypher.VIEW_NODES, {"labels": shown})
-            rels = tx.read(cypher.VIEW_RELATIONSHIPS, {"labels": shown})
+            if org_id is None:
+                labels = tx.read(cypher.COUNT_LABELS)
+                model = tx.read(cypher.GRAPH_MODEL)
+                nodes = tx.read(cypher.VIEW_NODES, {"labels": shown})
+                rels = tx.read(cypher.VIEW_RELATIONSHIPS, {"labels": shown})
+            else:
+                scope = _org_scope(tx, org_id)
+                labels = tx.read(cypher.ORG_COUNT_LABELS, scope)
+                model = tx.read(cypher.ORG_GRAPH_MODEL, scope)
+                nodes = tx.read(cypher.ORG_VIEW_NODES, scope | {"labels": shown})
+                rels = tx.read(cypher.ORG_VIEW_RELATIONSHIPS, scope | {"labels": shown})
         except GraphTruncated:
             nodes, rels, too_large = [], [], True
     with rt.db.read() as conn:
@@ -787,3 +819,31 @@ def graph_view(
         "too_large": too_large,
         "max_rows": rt.graph.max_rows,
     }
+
+
+@router.get("/admin/graph/view", tags=["admin"])
+def graph_view(
+    request: Request, session: Api, label: Annotated[list[str] | None, Query()] = None
+) -> m.GraphView:
+    """The graph as nodes and relationships, for the admin console to draw: the model (which
+    label is joined to which) and the nodes of the chosen labels, every label when none is
+    chosen. A choice with more rows than the store's bound comes back empty and `too_large`."""
+    rt = _rt(request)
+    services.require_admin(rt.db, session.user_id)
+    return _graph_view(rt, label)
+
+
+@router.get("/admin/orgs/{org_id}/graph/view", tags=["admin"])
+def org_graph_view(
+    org_id: str,
+    request: Request,
+    session: Api,
+    label: Annotated[list[str] | None, Query()] = None,
+) -> m.GraphView:
+    """One organisation's part of the graph, for its admins to draw: the organisation, its
+    projects, onboarding steps, current volunteers and the engagements on its projects, with the
+    shared catalogue of skills and causes. `model` and `labels` count that part only. Nothing
+    that joins a volunteer to another organisation is in it."""
+    rt = _rt(request)
+    services.require_access(rt.db, session.user_id, org_id, role="org_admin")
+    return _graph_view(rt, label, org_id)

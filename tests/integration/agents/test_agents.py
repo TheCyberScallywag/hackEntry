@@ -520,6 +520,29 @@ def test_audit_assistant_is_for_system_admins(web: Web):
     assert model.requests == []
 
 
+def test_an_org_admin_gets_the_audit_of_their_own_organisation_only(web: Web):
+    sam, kofi = as_(web, "sam"), as_(web, "kofi")
+    ok(sam.put(f"/admin/orgs/{DK}/roles/{USERS['dev']}/reviewer"))  # not Kofi's to read about
+    ok(kofi.put(f"/admin/orgs/{CS}/roles/{USERS['bryn']}/reviewer"))
+    model = use(web, call("audit_events", action_prefix="role."), final(**REPORT, findings=[]))
+    run = ok(kofi.post("/agents/audit", {"days": 7, "org_id": CS}))
+    assert run["output"]["overall"] == "healthy"  # Cyber Scallywags raises no check on the seed
+
+    prompt = model.requests[0][0].parts[0].content
+    assert "Cyber Scallywags" in prompt and "Bryn" in prompt
+    for elsewhere in ("DataKind UK", "InterLinkRCT", "single-system-admin", "Sam", "@"):
+        assert elsewhere not in prompt, elsewhere
+    seen = model.tool_results()[0]  # the tool reads the same organisation's trail
+    assert "Cyber Scallywags" in seen and "DataKind UK" not in seen
+    [row] = [r for r in audit_rows(web, "agent.run") if r["actor"] == "Kofi"]
+    assert row["org"] == "Cyber Scallywags"
+
+    model = use(web)  # another organisation, or a lesser role in this one, is refused unasked
+    assert kofi.post("/agents/audit", {"org_id": DK}).status_code == 403
+    assert as_(web, "tomos").post("/agents/audit", {"org_id": CS}).status_code == 403
+    assert model.requests == []
+
+
 # ---------------------------------------------------------------- the runner
 def test_assistants_are_off_without_a_model(web: Web):
     asha = as_(web, "asha")
@@ -578,8 +601,8 @@ def test_the_agent_api_needs_a_session(web: Web):
 
 def test_every_agent_route_declares_its_response(web: Web):
     schema = web.get("/api/openapi.json").json()
-    paths = [p for p in schema["paths"] if "/agents" in p or "/admin/audit" in p]
-    assert len(paths) == 14
+    paths = [p for p in schema["paths"] if "/agents" in p or "/audit/" in p]
+    assert len(paths) == 18  # each audit reader twice: the system's, and one organisation's
     for path in paths:
         for operation in schema["paths"][path].values():
             body = operation["responses"]["200"]["content"]["application/json"]["schema"]

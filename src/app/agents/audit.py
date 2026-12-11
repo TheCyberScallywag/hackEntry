@@ -1,4 +1,8 @@
-"""Audit assistant: a system admin's reading of who can do what and how the system is used.
+"""Audit assistant: an admin's reading of who can do what and how the system is used.
+
+A system admin gets the whole system's audit. An org admin gets their own organisation's: the run
+carries the organisation (`AgentDeps.org_id`) and every step and tool below reads through
+app.audit with it, so nothing from outside that organisation reaches the model.
 
 This one is a pipeline (a `pydantic_graph` graph), because most of an audit should not be left
 to a model at all:
@@ -6,7 +10,7 @@ to a model at all:
     gather_roles -> gather_usage -> run_checks -> write_report
 
 The first three steps are plain code. They read the RBAC state, the usage figures and the
-deterministic checks from app.audit, each behind `require_admin`. Only the last step asks the
+deterministic checks from app.audit, each behind its own role check. Only the last step asks the
 model, and what it is asked to do is narrow: explain the checks, put them in order, and say what
 to do about each. It can look at audit events for detail, but it cannot change anything.
 
@@ -60,7 +64,9 @@ agent: Agent[AgentDeps, AuditReport] = Agent(
     deps_type=AgentDeps,
     output_type=AuditReport,
     instructions=(
-        "You write an access and usage audit for a system admin of a volunteering platform.\n\n"
+        "You write an access and usage audit for an admin of a volunteering platform: of the "
+        "whole platform for a system admin, or of the one organisation the data names for that "
+        "organisation's admin.\n\n"
         "You are given, as data: who holds which role, usage figures for the period, and a list "
         "of checks. Each check is a fact the application has already proved. Your job:\n"
         "- Write one finding for every check, with its check_id and at least its severity. "
@@ -108,7 +114,7 @@ def audit_events(
     """
     rows = audit.list_events(
         ctx.deps.db, ctx.deps.actor_id, action=action_prefix, outcome=outcome,
-        limit=max(1, min(limit, 50)),
+        limit=max(1, min(limit, 50)), org_id=ctx.deps.org_id,
     )  # fmt: skip
     return [
         AuditEvent(
@@ -182,21 +188,23 @@ _Step = StepContext[AuditState, AuditRun, str]
 @_builder.step
 async def gather_roles(ctx: _Step) -> str:
     deps = ctx.deps.deps
-    ctx.state.facts["roles"] = audit.rbac_snapshot(deps.db, deps.actor_id)
+    ctx.state.facts["roles"] = audit.rbac_snapshot(deps.db, deps.actor_id, org_id=deps.org_id)
     return ctx.inputs
 
 
 @_builder.step
 async def gather_usage(ctx: _Step) -> str:
     deps = ctx.deps.deps
-    ctx.state.facts["usage"] = audit.usage_summary(deps.db, deps.actor_id, days=deps.days)
+    ctx.state.facts["usage"] = audit.usage_summary(
+        deps.db, deps.actor_id, days=deps.days, org_id=deps.org_id
+    )
     return ctx.inputs
 
 
 @_builder.step
 async def run_checks(ctx: _Step) -> str:
     deps = ctx.deps.deps
-    found = audit.checks(deps.db, deps.actor_id, days=deps.days)
+    found = audit.checks(deps.db, deps.actor_id, days=deps.days, org_id=deps.org_id)
     ctx.state.facts["checks"] = [c.as_dict() for c in found]
     return ctx.inputs
 
@@ -229,14 +237,18 @@ def _execute(prompt: str | None, *, deps: AgentDeps, **run_kwargs) -> AgentRunRe
 
 
 def _admins_only(deps: AgentDeps) -> None:
-    services.require_admin(deps.db, deps.actor_id)
+    """A system admin for the whole system; an admin of the organisation for an organisation."""
+    if deps.org_id is None:
+        services.require_admin(deps.db, deps.actor_id)
+    else:
+        services.require_access(deps.db, deps.actor_id, deps.org_id, role="org_admin")
 
 
 assistant = register(
     Assistant(
         name="audit",
         title="Audit assistant",
-        audience="System admins",
+        audience="System admins and org admins",
         description=(
             "Reads who holds which role, how the application and its assistants were used, and "
             "the automatic checks, then reports findings in order of severity with what to do "

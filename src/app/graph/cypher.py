@@ -758,6 +758,59 @@ ORDER BY from_label, from_id, type, to_label, to_id
 LIMIT $limit
 """
 
+# One organisation's part of the graph, for its admins (GET /admin/orgs/{org_id}/graph...): the
+# organisation, its projects, onboarding steps, current volunteers and the engagements on its
+# projects, plus the catalogue every organisation shares. ORG_SCOPE finds those nodes; the
+# statements after it are the whole-graph ones above with both ends held to `$ids` (the scope's
+# IDs) or `$shared` (the catalogue's labels), so a volunteer's edges into another organisation
+# are never read.
+SHARED_LABELS = ("Cause", "CauseTheme", "Skill", "SkillArea")
+ORG_SCOPE = {
+    "projects": """
+MATCH (:Organisation {id: $org})-[:OWNS_PROJECT]->(n:Project)
+RETURN n.id AS id
+LIMIT $limit
+""",
+    "steps": """
+MATCH (:Organisation {id: $org})-[:HAS_ONBOARDING_STEP]->(n:OnboardingStep)
+RETURN n.id AS id
+LIMIT $limit
+""",
+    "team_steps": """
+MATCH (:Organisation {id: $org})-[:OWNS_PROJECT]->(:Project)-[:HAS_TEAM_STEP]->(n:OnboardingStep)
+RETURN n.id AS id
+LIMIT $limit
+""",
+    "volunteers": """
+MATCH (n:Volunteer)-[:VOLUNTEERS_WITH]->(:Organisation {id: $org})
+RETURN n.id AS id
+LIMIT $limit
+""",
+    "engagements": """
+MATCH (:Organisation {id: $org})-[:OWNS_PROJECT]->(:Project)<-[:ON_PROJECT]-(n:Engagement)
+RETURN n.id AS id
+LIMIT $limit
+""",
+}
+_IN_SCOPE = "(labels({0})[0] IN $shared OR {0}.id IN $ids)"
+_NODE_IN_SCOPE = _IN_SCOPE.format("n")
+_ENDS_IN_SCOPE = f"{_IN_SCOPE.format('a')} AND {_IN_SCOPE.format('b')}"
+
+ORG_INSPECT = INSPECT.replace(
+    "WHERE p.status = 'published'", "WHERE p.status = 'published' AND o.id = $org"
+)
+ORG_COUNT_LABELS = COUNT_LABELS.replace("MATCH (n)\n", f"MATCH (n)\nWHERE {_NODE_IN_SCOPE}\n")
+ORG_COUNT_RELATIONSHIPS = COUNT_RELATIONSHIPS.replace(
+    "MATCH ()-[r]->()\n", f"MATCH (a)-[r]->(b)\nWHERE {_ENDS_IN_SCOPE}\n"
+)
+ORG_GRAPH_MODEL = GRAPH_MODEL.replace(
+    "MATCH (a)-[r]->(b)\n", f"MATCH (a)-[r]->(b)\nWHERE {_ENDS_IN_SCOPE}\n"
+)
+ORG_VIEW_NODES = VIEW_NODES.replace("IN $labels\n", f"IN $labels AND {_NODE_IN_SCOPE}\n")
+ORG_VIEW_RELATIONSHIPS = VIEW_RELATIONSHIPS.replace(
+    "labels(b)[0] IN $labels\n", f"labels(b)[0] IN $labels AND {_ENDS_IN_SCOPE}\n"
+)
+
 ALL_NODES = """
 MATCH (n)
 RETURN labels(n)[0] AS label, n.id AS id, properties(n) AS props

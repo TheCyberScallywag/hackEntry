@@ -61,7 +61,18 @@ class Settings(BaseSettings):
         ),
     )
     trust_proxy_headers: bool = Field(
-        False, description="Honour X-Forwarded-Proto (set when behind a TLS-terminating proxy)."
+        False,
+        description=(
+            "Honour X-Forwarded-Proto and X-Forwarded-For (set when behind a TLS-terminating "
+            "proxy)."
+        ),
+    )
+    write_limit_per_hour: int = Field(
+        20,
+        description=(
+            "Changes (POST, PUT, PATCH, DELETE; web and API) one account may make in an hour, "
+            "counted per client address when signed out. Past it the answer is 429. 0: no limit."
+        ),
     )
     api_url: str = Field(
         "http://127.0.0.1:8080",

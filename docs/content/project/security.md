@@ -16,14 +16,28 @@ vulnerability, see
   never reads cookies.
 - `SIGNUP_ENABLED=false` closes account creation: the sign-up page and
   `POST /api/v1/auth/signup` answer 403, and existing accounts still sign in.
-- Failed sign-ins are audited and a burst of them is an audit check. There is no lock-out or
-  rate limit yet.
+- Failed sign-ins are audited and a burst of them is an audit check. There is no lock-out of
+  an account.
+- Changes are rate limited: one account may make `WRITE_LIMIT_PER_HOUR` (20 by default)
+  `POST`, `PUT`, `PATCH` and `DELETE` requests in any hour, across the web pages and the JSON
+  API together. A request made signed out, which includes every sign-in and sign-up attempt, is
+  counted against the client address instead. Past the limit the answer is 429 with a
+  `Retry-After` header, and the refusal is audited as `denied`. Reads and signing out are never
+  counted. The counts are held in the web process's memory, so a restart clears them. Behind a
+  proxy set `TRUST_PROXY_HEADERS=true`, or every signed-out visitor shares the proxy's address
+  and one count.
 
 ## Roles and tenants
 
 - Roles (system admin, moderator, org admin, reviewer, team coordinator) are granted only by the
-  seed, a system admin or, for the reviewer role, `python -m app.cli grant-reviewer`. Signup
-  ignores any posted role.
+  seed, a system admin or, for the reviewer role, `python -m app.cli grant-reviewer`. An org
+  admin grants and revokes the three roles of their own organisation and no others; the check
+  runs inside the transaction that writes the role. Signup ignores any posted role.
+- An org admin has a system admin's access held to their own organisation: its accounts (with
+  emails), its roles, its part of the audit trail and its part of the graph. Each of those
+  routes names the organisation, and the server checks the caller against it on every request.
+  The organisation's graph is read with both ends of every relationship held to its own nodes
+  and the shared catalogue, so a volunteer's links to another organisation are not in it.
 - New accounts start in `draft`; only vetted (`active`) volunteers can be matched or suggest
   projects.
 - Every protected request checks access against the organisation named in the URL or form.
@@ -62,7 +76,10 @@ vulnerability, see
 ## Email
 
 - Onboarding emails are queued by user ID. The address is read only when the message is sent,
-  and org admins see recipients by name.
+  and the list of sent emails shows recipients by name.
+- Email addresses are shown to system admins (every account) and to org admins (the volunteers
+  and role holders of their own organisation). Reviewers, team coordinators, project leads and
+  moderators see names only.
 - A template can use placeholders from a fixed list only, so it cannot reach other data.
 - With no `SMTP_HOST` nothing is sent. The Compose `mail` sidecar catches every message and
   delivers none.

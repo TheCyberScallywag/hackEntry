@@ -51,7 +51,7 @@ The application's own command line is `python -m app.cli <command>`:
 | `matches --org KEY [--store PATH]` | Ranked candidates for one organisation, straight from Relate |
 | `status` | The projection outbox: pending, failing, and the items |
 | `drain` | Projects every pending item now; exits 1 if any failed |
-| `grant-reviewer --email E --org KEY` | Gives an existing account the reviewer role. The other roles (org admin, team coordinator, system roles) are granted by a system admin through the API or the console |
+| `grant-reviewer --email E --org KEY` | Gives an existing account the reviewer role. The other roles are granted through the API or the console: an organisation's roles by a system admin or one of its org admins, system roles by a system admin |
 | `openapi [--out PATH]` | Writes the JSON API's OpenAPI document |
 | `evals [--agent NAME] [--judge]` | Runs the assistants' offline evaluation suites against a copy of the demo; needs `AGENT_MODEL` |
 | `audit` | Prints the automatic access and usage checks; exits 1 if any is high |
@@ -215,7 +215,8 @@ Settings come from environment variables or a local `.env` file (`src/app/config
 | `SESSION_TTL_HOURS` | `12` | How long a sign-in lasts |
 | `SIGNUP_ENABLED` | `true` | Let anyone create an account; `false` makes the sign-up page and `POST /api/v1/auth/signup` answer 403 and hides the links |
 | `COOKIE_SECURE` | unset | Forces the Secure cookie flag; unset means "whenever the request came over HTTPS" |
-| `TRUST_PROXY_HEADERS` | `false` | Honour `X-Forwarded-Proto` behind a TLS-terminating proxy |
+| `TRUST_PROXY_HEADERS` | `false` | Honour `X-Forwarded-Proto` and `X-Forwarded-For` behind a TLS-terminating proxy |
+| `WRITE_LIMIT_PER_HOUR` | `20` | Changes (`POST`, `PUT`, `PATCH`, `DELETE`; web and API) one account may make in an hour, counted per client address when signed out. Past it the answer is 429. `0` means no limit |
 | `API_URL` | `http://127.0.0.1:8080` | Where the admin console reaches the JSON API |
 | `PROJECTOR_INTERVAL_SECONDS` | `5` | How often the background projector retries pending graph updates |
 | `SEED_DEMO_ON_START` | `true` | Seed the demo when the data directory is empty (test environment only) |
